@@ -17,8 +17,8 @@ from pathlib import Path
 
 import lightning as L
 
-from scales.config.base_config import BaseConfig
-from scales.eval_utils import convert_and_evaluate
+from saws.config.base_config import BaseConfig
+from saws.eval_utils import convert_and_evaluate
 
 
 @dataclass

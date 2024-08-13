@@ -10,10 +10,10 @@ import neps
 from jsonargparse import CLI
 from neps.plot.tensorboard_eval import tblogger
 
-from scales.config import DataHandler, TrainConfig
-from scales.config.ConfigWrapper import ConfigWrapper
-from scales.config.utils import preprocess_wikitext
-from scales.refactored_pretrain import main
+from saws.config import DataHandler, TrainConfig
+from saws.config.ConfigWrapper import ConfigWrapper
+from saws.config.utils import preprocess_wikitext
+from saws.refactored_pretrain import main
 
 
 def launch_neps(root_dir: Path | str, data_dir: Path | str, seed: int = 449) -> None:

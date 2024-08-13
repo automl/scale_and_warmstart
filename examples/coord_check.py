@@ -7,9 +7,9 @@ from litgpt.utils import CycleIterator
 from mup import set_base_shapes
 from mup.coord_check import get_coord_data, plot_coord_data
 
-from scales.config.data_config import DataHandler
-from scales.config.utils import preprocess_wikitext
-from scales.model import GPT_Scales
+from saws.config.data_config import DataHandler
+from saws.config.utils import preprocess_wikitext
+from saws.model import GPT_Scales
 
 
 def coord_check(mup, lr, train_loader, nsteps, nseeds, plotdir="", legend=False):  # type: ignore

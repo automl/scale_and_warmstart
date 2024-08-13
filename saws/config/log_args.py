@@ -12,7 +12,7 @@ import torch.nn
 from torch.optim import Optimizer
 from torch.utils.tensorboard import SummaryWriter
 
-from scales.utils import (
+from saws.utils import (
     gradient_l2_norm_per_layer,
     total_gradient_l2_norm,
     weight_spectra,

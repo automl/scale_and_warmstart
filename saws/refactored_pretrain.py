@@ -15,11 +15,11 @@ from litgpt.utils import CycleIterator, init_out_dir
 from mup import MuAdamW, set_base_shapes
 from torch.utils.data import DataLoader
 
-from scales.config.data_config import DataHandler
-from scales.config.train_config import TrainConfig
-from scales.model import GPT_Scales, file_data_share, initialize_weights
-from scales.tblog_utils import load_tb
-from scales.utils import load_checkpoint, save_checkpoint
+from saws.config.data_config import DataHandler
+from saws.config.train_config import TrainConfig
+from saws.model import GPT_Scales, file_data_share, initialize_weights
+from saws.tblog_utils import load_tb
+from saws.utils import load_checkpoint, save_checkpoint
 
 
 def main(

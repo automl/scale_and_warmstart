@@ -3,7 +3,7 @@ from typing import Any, TypeVar
 
 from litgpt.config import Config
 
-from scales.config.base_config import BaseConfig
+from saws.config.base_config import BaseConfig
 
 T = TypeVar("T", bound="ConfigWrapper")
 

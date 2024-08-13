@@ -13,8 +13,8 @@ from litgpt.config import Config
 from litgpt.utils import num_parameters, save_config
 from mup import get_shapes, make_base_shapes
 
-from scales.lr_utils import LRScheduler
-from scales.model import GPT_Scales
+from saws.lr_utils import LRScheduler
+from saws.model import GPT_Scales
 
 
 def save_checkpoint(fabric: L.Fabric, state: dict, checkpoint_dir: str | Path, train_step: int | None = None) -> None:

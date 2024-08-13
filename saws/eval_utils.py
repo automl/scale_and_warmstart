@@ -15,8 +15,8 @@ from lm_eval.api.instance import Instance
 from lm_eval.api.model import TemplateLM
 from lm_eval.utils import get_rolling_token_windows, make_disjoint_window, make_table
 
-from scales.config.ConfigWrapper import ConfigWrapper
-from scales.utils import load_checkpoint
+from saws.config.ConfigWrapper import ConfigWrapper
+from saws.utils import load_checkpoint
 
 
 def convert_and_evaluate(

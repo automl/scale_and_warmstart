@@ -11,10 +11,10 @@ import numpy as np
 import torch
 from litgpt.config import Config
 
-from scales.config.data_config import DataHandler
-from scales.config.train_config import PipelineConfig, TrainConfig
-from scales.config.utils import preprocess_wikitext
-from scales.refactored_pretrain import main
+from saws.config.data_config import DataHandler
+from saws.config.train_config import PipelineConfig, TrainConfig
+from saws.config.utils import preprocess_wikitext
+from saws.refactored_pretrain import main
 
 SEED = 444
 

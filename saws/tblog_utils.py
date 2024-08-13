@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 from tbparse import SummaryReader
 
-from scales.config import TrainConfig
+from saws.config import TrainConfig
 
 MODEL_HPARAMS = ["block_size", "batch_size", "d_model", "n_layer", "n_head", "head_size"]
 

@@ -7,8 +7,8 @@ import torch
 from jsonargparse import CLI
 from lightning import Fabric
 
-from scales.config import PipelineConfig
-from scales.refactored_pretrain import main
+from saws.config import PipelineConfig
+from saws.refactored_pretrain import main
 
 
 def run(

@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "scales"
+name = "saws"
 version = "0.1.0"
 description = "Experiment repository for LLM scaling and HPO studies"
 authors = [

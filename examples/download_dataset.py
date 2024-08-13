@@ -4,8 +4,8 @@ from pathlib import Path
 
 from jsonargparse import CLI
 
-from scales.config import DataHandler
-from scales.config.data_config import preprocess_wikitext
+from saws.config import DataHandler
+from saws.config.data_config import preprocess_wikitext
 
 
 def download_dataset(

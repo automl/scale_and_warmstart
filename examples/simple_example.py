@@ -2,10 +2,10 @@ from pathlib import Path
 
 import lightning as L
 
-from scales.config.data_config import DataHandler, preprocess_wikitext
-from scales.config.eval_config import EvalHandler
-from scales.lr_utils import LRScheduler
-from scales.pretrain_pipeline import main
+from saws.config.data_config import DataHandler, preprocess_wikitext
+from saws.config.eval_config import EvalHandler
+from saws.lr_utils import LRScheduler
+from saws.pretrain_pipeline import main
 
 if __name__ == "__main__":
     fabric = L.Fabric(devices="auto", strategy="auto", accelerator="auto")

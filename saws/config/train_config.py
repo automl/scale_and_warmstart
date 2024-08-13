@@ -11,13 +11,13 @@ from litgpt.config import Config
 from litgpt.utils import num_parameters, parse_devices
 from mup import get_shapes, load_base_shapes, make_base_shapes
 
-from scales.config.base_config import BaseConfig
-from scales.config.ConfigWrapper import ConfigWrapper
-from scales.config.data_config import DataHandler, preprocess_wikitext
-from scales.config.eval_config import EvalHandler
-from scales.config.log_args import LoggingArgs
-from scales.lr_utils import LRScheduler
-from scales.model import GPT_Scales
+from saws.config.base_config import BaseConfig
+from saws.config.ConfigWrapper import ConfigWrapper
+from saws.config.data_config import DataHandler, preprocess_wikitext
+from saws.config.eval_config import EvalHandler
+from saws.config.log_args import LoggingArgs
+from saws.lr_utils import LRScheduler
+from saws.model import GPT_Scales
 
 
 def resolve_model_config(

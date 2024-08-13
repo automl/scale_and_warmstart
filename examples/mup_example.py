@@ -5,10 +5,10 @@ from pprint import pprint
 import lightning as L
 from litgpt import Config
 
-from scales.config.data_config import DataHandler
-from scales.config.train_config import PipelineConfig, TrainConfig
-from scales.config.utils import preprocess_wikitext
-from scales.refactored_pretrain import main
+from saws.config.data_config import DataHandler
+from saws.config.train_config import PipelineConfig, TrainConfig
+from saws.config.utils import preprocess_wikitext
+from saws.refactored_pretrain import main
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Parser for MuP training")

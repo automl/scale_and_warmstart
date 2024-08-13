@@ -4,7 +4,7 @@ from pathlib import Path
 
 from litgpt.config import Config
 
-from scales.utils import get_mup_shape_base
+from saws.utils import get_mup_shape_base
 
 
 def get_args():

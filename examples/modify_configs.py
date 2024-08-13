@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from scales.config import PipelineConfig
+from saws.config import PipelineConfig
 
 
 def change_load_state_path(

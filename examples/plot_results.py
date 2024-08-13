@@ -10,7 +10,7 @@ import yaml
 from jsonargparse import CLI
 from matplotlib import pyplot as plt
 
-from scales.config import PipelineConfig
+from saws.config import PipelineConfig
 
 
 def collect_values(

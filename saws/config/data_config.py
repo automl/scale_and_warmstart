@@ -13,8 +13,8 @@ from litdata.streaming.dataloader import StreamingDataLoader
 from litdata.streaming.dataset import StreamingDataset
 from litgpt.tokenizer import Tokenizer
 
-from scales.config.base_config import BaseConfig
-from scales.config.utils import download_tokenizer, preprocess_wikitext, simple_filter, tokenize_wikitext
+from saws.config.base_config import BaseConfig
+from saws.config.utils import download_tokenizer, preprocess_wikitext, simple_filter, tokenize_wikitext
 
 
 @dataclass

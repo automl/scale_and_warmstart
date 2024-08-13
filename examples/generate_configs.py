@@ -7,7 +7,7 @@ from typing import Any
 
 from jsonargparse import CLI
 
-from scales.config import PipelineConfig
+from saws.config import PipelineConfig
 
 
 # from https://stackoverflow.com/a/52099238/8889365

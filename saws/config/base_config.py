@@ -9,7 +9,7 @@ from typing import Any, Callable, TypeVar
 
 import yaml
 
-from scales.config.yaml_utils import (
+from saws.config.yaml_utils import (
     function_constructor,
     function_representer,
     partial_constructor,
@@ -19,7 +19,7 @@ from scales.config.yaml_utils import (
     type_constructor,
     type_representer,
 )
-from scales.lr_utils import LRScheduler
+from saws.lr_utils import LRScheduler
 
 
 def get_field_default(field: dataclasses.Field) -> Any:

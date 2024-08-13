@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scales.config import DataHandler, PipelineConfig, TrainConfig
+from saws.config import DataHandler, PipelineConfig, TrainConfig
 
 
 def read_train_configs(neps_root_dir: Path, collection_path: Path, ids: list[int | str], dataset_path: Path) -> None:

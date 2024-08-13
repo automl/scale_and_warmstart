@@ -6,9 +6,9 @@ from pprint import pprint
 
 import lightning as L
 
-from scales.config.data_config import DataHandler, preprocess_wikitext
-from scales.config.train_config import TrainConfig
-from scales.refactored_pretrain import main
+from saws.config.data_config import DataHandler, preprocess_wikitext
+from saws.config.train_config import TrainConfig
+from saws.refactored_pretrain import main
 
 
 def _postprocess_data_handler(
