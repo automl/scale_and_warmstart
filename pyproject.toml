@@ -2,7 +2,14 @@
 name = "scales"
 version = "0.1.0"
 description = "Experiment repository for LLM scaling and HPO studies"
-authors = ["Samir Garibov <karibbov@gmail.com>", "Tarek Abou Chakra <tarek.abouchakra@hotmail.com>", "Neeratyoy Mallik <mallik@cs.uni-freiburg.de>"]
+authors = [
+    "Neeratyoy Mallik <mallik@cs.uni-freiburg.de>",
+    "Maciej Janowski <janowski@cs.uni-freiburg.de>",
+    "Johannes Hog <hogj@cs.uni-freiburg.de>",
+    "Herilalaina Rakotoarison <rakotoah@cs.uni-freiburg.de>",
+    "Tarek Abou Chakra <tarek.abouchakra@hotmail.com>",
+    "Samir Garibov <karibbov@gmail.com>",
+]
 license = "MIT"
 readme = "README.md"
 
@@ -20,7 +27,6 @@ mup = "^1.0"
 #litgpt = {path = "../litgpt", extras = ["all"], develop = true}
 #lm_eval = {path = "../lm-evaluation-harness", develop = true}
 tbparse = "^0.0.8"
-
 
 
 [tool.poetry.group.dev.dependencies]
