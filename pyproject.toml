@@ -98,7 +98,7 @@ lint.ignore-init-module-imports = true
 [tool.ruff.lint.per-file-ignores]
 ".actions/*" = ["S101", "S310"]
 "setup.py" = ["S101", "SIM115"]
-"scales/**" = [
+"saws/**" = [
     "S101",  # todo: Use of `assert` detected
     "S403",  # todo: `pickle`, `cPickle`, `dill`, and `shelve` modules are possibly insecure
     "S404",  # todo: `subprocess` module is possibly insecure
@@ -131,7 +131,7 @@ max-complexity = 10
 
 [tool.mypy]
 files = [
-    "scales",
+    "saws",
 ]
 # This section is for folders with "-" as they are not valid python modules
 exclude = [

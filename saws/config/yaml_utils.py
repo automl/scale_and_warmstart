@@ -14,7 +14,7 @@ def function_representer(dumper: yaml.SafeDumper, value: Callable[..., Any]) -> 
 
 def function_constructor(loader: yaml.SafeLoader, node: yaml.nodes.MappingNode) -> Callable[..., Any]:
     mapping_ = loader.construct_mapping(node)
-    module = import_module(mapping_["module"], package="scales")
+    module = import_module(mapping_["module"], package="saws")
     return getattr(module, mapping_["name"])
 
 
@@ -45,5 +45,5 @@ def type_representer(dumper: yaml.SafeDumper, value: type) -> yaml.nodes.Mapping
 
 def type_constructor(loader: yaml.SafeLoader, node: yaml.nodes.MappingNode) -> type:
     mapping_ = loader.construct_mapping(node)
-    module = import_module(mapping_["module"], package="scales")
+    module = import_module(mapping_["module"], package="saws")
     return getattr(module, mapping_["name"])

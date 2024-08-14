@@ -56,10 +56,10 @@ coverage.xml
 *.pot
 
 # Generated files
-data/
-result/
-output/
-runs/
+*data/*
+*result*/
+*output*/
+*runs*/
 
 # Poetry Lock
 poetry.lock
