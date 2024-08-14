@@ -11,7 +11,11 @@ from saws.config.train_config import TrainConfig
 from saws.refactored_pretrain import main
 
 
-def prepare_data_handler_from_file(data_config_path: Path, train_config: TrainConfig) -> DataHandler:
+def prepare_data_handler_from_file(
+    data_config_path: Path,
+    train_config: TrainConfig,
+    root_data_path: Path | None = None,
+) -> DataHandler:
     """Load a DataHandler object from a YAML file.
 
     Args:
@@ -39,7 +43,8 @@ def prepare_data_handler_from_file(data_config_path: Path, train_config: TrainCo
     
     data_config = DataHandler.from_path(data_config_path)
     data_config = _postprocess_data_handler(
-        data_config, None,
+        data_config,
+        root_data_path,
         train_config.seed,
         train_config.block_size
     )
