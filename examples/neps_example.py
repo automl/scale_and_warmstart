@@ -13,7 +13,7 @@ from neps.plot.tensorboard_eval import tblogger
 from saws.config import DataHandler, TrainConfig
 from saws.config.ConfigWrapper import ConfigWrapper
 from saws.config.utils import preprocess_wikitext
-from saws.refactored_pretrain import main
+from saws.pretrain import main
 
 
 def launch_neps(root_dir: Path | str, data_dir: Path | str, seed: int = 449) -> None:

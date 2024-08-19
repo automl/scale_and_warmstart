@@ -8,7 +8,7 @@ from jsonargparse import CLI
 from lightning import Fabric
 
 from saws.config import PipelineConfig
-from saws.refactored_pretrain import main
+from saws.pretrain import main
 
 
 def run(

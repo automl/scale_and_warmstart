@@ -8,7 +8,7 @@ import lightning as L
 
 from saws.config.data_config import DataHandler, preprocess_wikitext
 from saws.config.train_config import TrainConfig
-from saws.refactored_pretrain import main
+from saws.pretrain import main
 
 
 def prepare_data_handler_from_file(

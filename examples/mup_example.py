@@ -8,7 +8,7 @@ from litgpt import Config
 from saws.config.data_config import DataHandler
 from saws.config.train_config import PipelineConfig, TrainConfig
 from saws.config.utils import preprocess_wikitext
-from saws.refactored_pretrain import main
+from saws.pretrain import main
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Parser for MuP training")

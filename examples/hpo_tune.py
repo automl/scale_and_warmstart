@@ -14,7 +14,7 @@ from litgpt.config import Config
 from saws.config.data_config import DataHandler
 from saws.config.train_config import PipelineConfig, TrainConfig
 from saws.config.utils import preprocess_wikitext
-from saws.refactored_pretrain import main
+from saws.pretrain import main
 
 SEED = 444
 

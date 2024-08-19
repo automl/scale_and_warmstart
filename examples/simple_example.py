@@ -5,7 +5,7 @@ import lightning as L
 from saws.config.data_config import DataHandler, preprocess_wikitext
 from saws.config.eval_config import EvalHandler
 from saws.lr_utils import LRScheduler
-from saws.pretrain_pipeline import main
+from saws._pretrain_pipeline import main
 
 if __name__ == "__main__":
     fabric = L.Fabric(devices="auto", strategy="auto", accelerator="auto")
