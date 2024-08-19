@@ -261,6 +261,11 @@ class TrainConfig(BaseConfig):
         super().__post_init__()
         self.save_state_every = self.validate_every if self.save_state_every is None else self.save_state_every
 
+        if self.load_state_path is not None and isinstance(self.load_state_path, str):
+            self.load_state_path = Path(self.load_state_path)
+        if self.save_state_path is not None and isinstance(self.save_state_path, str):
+            self.save_state_path = Path(self.save_state_path)
+
         self.ignore_fields.extend(["model_config_path", "model_name"])
         self.model_config = resolve_model_config(
             self.model_config, self.model_config_path, self.load_state_path, self.model_name
