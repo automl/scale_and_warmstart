@@ -232,34 +232,46 @@ class TrainConfig(BaseConfig):
     seed: int = 444
 
     # checkpoint management
+    base_name: str = "lit_model",
+    """Name for the checkpoint state file.
+    Stores files in the format of f"{base_name}.pth" or f"{base_name}_{step}.pth" depending 
+    on other arguments and their interaction.
+    """
     load_state_path: Path | None = None
-    """Path to load checkpoint, random states, etc.
-
-    for continued training.
-
+    """Path to load checkpoint, random states, etc. for continued training.
+    Equivalent to `load_dir` in `Checkpointer`.
     """
     save_state_path: Path | None = None
-    """Path to save checkpoint, random states, etc.
-
-    for continued training.
-
+    """Path to save checkpoint, random states, etc. for continued training.
+    Equivalent to `save_dir` in `Checkpointer`.
     """
-    save_state_every: int | None = None
-    """Number of steps to save the state.
-
-    If None, same as `validate every`
-
+    update_every_k: int = 100,
+    """Number of steps after which to update the checkpoint.
+    Retains the same name for the checkpoint and replaces/updates it.
     """
-    overwrite_state: bool = True
-    """If True, overwrite the state, using the same filename.
-
-    If False, append step to filename.
-
+    save_every_k: int = None,
+    """Number of steps after which to save the state.
+    Saves the state with the step appended to the filename as f"{base_name}_{step}.pth"
+    """
+    save_top_k: int = None,
+    """Number of top checkpoints to save.
+    Saves the top k checkpoints based on the best pretraining loss seen.
+    """
+    save_last_k: int = None,
+    """Saves the last k checkpoints.
+    Saves the last k checkpoints based on the last k steps saved as f"{base_name}_{step}.pth".
+    """
+    save_weights_only: bool = False,
+    """Saves only the weights of the model.
+    """
+    save_step_list: list[int] = None,
+    """Save the state at specific steps.
+    For example: [100, 200, 300] will save files as 
+    f"{base_name}_100.pth", f"{base_name}_200.pth", f"{base_name}_300.pth", etc.
     """
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        self.save_state_every = self.validate_every if self.save_state_every is None else self.save_state_every
 
         if self.load_state_path is not None and isinstance(self.load_state_path, str):
             self.load_state_path = Path(self.load_state_path)

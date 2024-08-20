@@ -19,7 +19,7 @@ from saws.config.data_config import DataHandler
 from saws.config.train_config import TrainConfig
 from saws.model import GPT_Scales, file_data_share, initialize_weights
 from saws.tblog_utils import load_tb
-from saws.utils import load_checkpoint, save_checkpoint
+from saws.checkpointer import CheckpointManager
 
 
 def main(
@@ -34,7 +34,7 @@ def main(
     out_dir = init_out_dir(out_dir)
 
     # Initialize state
-    states = init_state(
+    states, ckpt_manager = init_state(
         fabric=fabric,
         train_args=train_args,
         out_dir=out_dir,
@@ -96,6 +96,7 @@ def main(
         train_dataloader=train_dataloader,
         val_dataloader=val_dataloader,
         train_args=train_args,
+        ckpt_manager=ckpt_manager,
     )
     end_time = time.time() - train_time
     print(f"Device {fabric.global_rank} - Train Time: {(end_time):.3f}s")
@@ -103,7 +104,8 @@ def main(
     fabric.print(f"The average training time is {(avg_train_time):.3f}s")
 
     fabric.barrier()
-    save_checkpoint(fabric=fabric, state=states, checkpoint_dir=out_dir)
+    # storing the final checkpoint always
+    ckpt_manager.save_checkpoint(state=states, train_step=states["train_steps"])
     df = load_tb(output_dir=out_dir, train_config_file_name="train_config_post_init")
     df.to_csv(str(out_dir / "tb_logs.csv"))
 
@@ -123,7 +125,7 @@ def init_state(
     train_args: TrainConfig,
     out_dir: Path,
     save_init_state: bool = True,
-) -> dict:
+) -> tuple[dict, CheckpointManager]:
     """Initialize the state for training.
 
     Args:
@@ -144,7 +146,11 @@ def init_state(
     # accessing this attribute here so base and delta models
     # can be garbage collected before the target model is loaded
     mup_base_shape = train_args.mup_base_shape
-    states: Dict[str, Any] = {"train_tokens": 0, "train_steps": 0, "torch_scheduler": train_args.lr_scheduler.scheduler}
+    states: Dict[str, Any] = {
+        "train_tokens": 0,
+        "train_steps": 0,
+        "torch_scheduler": train_args.lr_scheduler.scheduler
+    }
     states["model"] = GPT_Scales(train_args.model_config, mup_init=mup_base_shape is not None)
 
     if mup_base_shape is not None:
@@ -190,17 +196,38 @@ def init_state(
     if train_args.save_state_path is None:
         train_args.save_state_path = out_dir
 
+    # creating the checkpoint controller
+    ckpt_manager = CheckpointManager(
+        fabric=fabric,
+        save_dir=train_args.save_state_path,
+        load_dir=train_args.load_state_path,
+        update_every_k=train_args.update_every_k,
+        save_every_k=train_args.save_every_k,
+        save_last_k=train_args.save_last_k,
+        save_top_k=train_args.save_top_k,
+        save_weights_only=train_args.save_weights_only,
+        save_step_list=train_args.save_step_list,
+    )
+
     if save_init_state:
-        save_checkpoint(
-            fabric, state=states, train_step=states["train_steps"], checkpoint_dir=Path(train_args.save_state_path)
+        # a temporary object to ensure the initialization weights are always saved
+        CheckpointManager(
+            fabric=fabric,
+            save_dir=train_args.save_state_path,
+            load_dir=train_args.load_state_path,
+            update_every_k=None,
+            save_every_k=1,  # crucial that one of the `save_*` is set to store `model_0.pth`
+        ).save_checkpoint(
+            state=states,
+            train_step=states["train_steps"],
         )
 
     # load checkpoint state
     if train_args.load_state_path is not None:
         # load the state here
-        _, _ = load_checkpoint(fabric, states, Path(train_args.load_state_path))
+        _, _ = ckpt_manager.load_checkpoint(states)
 
-    return states
+    return states, ckpt_manager
 
 
 def train(
@@ -210,6 +237,7 @@ def train(
     effective_batch_size: int,
     train_dataloader: DataLoader,
     val_dataloader: DataLoader,
+    ckpt_manager: CheckpointManager,
 ) -> dict[str, int | list[float] | None]:
     max_seq_length = train_args.block_size
     logger = train_args.logging_args
@@ -236,7 +264,7 @@ def train(
 
     # main training loop
     for batch in train_iterator:
-        is_accumulating = (loop_iters + 1) % accumulation_iters != 0
+        is_accumulating = ((loop_iters + 1) % accumulation_iters) != 0
 
         if states["train_steps"] + 1 >= train_args.train_steps:
             last_step = True
@@ -354,20 +382,14 @@ def train(
             result["train_steps"] = states["train_steps"]
             result["val_loss"] = val_loss.detach().cpu().numpy().tolist()
 
-        # checkpoint saving
-        if (
-            states["train_steps"] % train_args.save_state_every == 0 or states["train_steps"] == 1 or last_step is True
-        ) and not is_accumulating:
+        # checkpoint saving, accounting for gradient accumulation
+        if not is_accumulating:
             states["torch_scheduler"] = train_args.lr_scheduler.scheduler
-            save_checkpoint(fabric, state=states, checkpoint_dir=Path(str(train_args.save_state_path)))
-            # save_checkpoint_state(
-            #     save_state_path=Path(str(train_args.save_state_path)),
-            #     train_steps=states["train_steps"],
-            #     model=states["model"],
-            #     optimizer=states["optimizer"],
-            #     scheduler=states["torch_scheduler"],
-            #     overwrite_checkpoint=train_args.overwrite_state,
-            # )
+            ckpt_manager.save_checkpoint(
+                state=states,
+                train_step=states["train_steps"],
+                last_step=last_step,
+            )
             if train_args.save_state_path is not None:
                 result_path = train_args.save_state_path / "result.yaml"
                 with result_path.open(mode="w", encoding="utf-8") as file:

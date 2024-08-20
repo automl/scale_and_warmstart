@@ -1,0 +1,157 @@
+import lightning as L
+from litgpt.utils import save_config
+from pathlib import Path
+import re
+
+
+def save_check(func):
+    """Decorator to check if the model should be saved at the current step.
+
+    Does nothing if all conditions fail.
+    """
+    def wrapper(self, *args, **kwargs):
+        saving_frequency = self.save_every_k or self.update_every_k
+        if kwargs["train_step"] % saving_frequency == 0:
+            return func(self, *args, **kwargs)
+        if kwargs.get("last_step") is not None and kwargs.get("last_step"):
+            # Call the original method if all checks pass
+            return func(self, *args, **kwargs)
+    return wrapper
+
+
+def load_check(func):
+    """Decorator to check if the model should be loaded at the current step.
+
+    Does nothing if all conditions fail.
+    """
+    def wrapper(self, *args, **kwargs):
+        if self.strict_load and self.load_dir is None:
+            raise FileNotFoundError("No checkpoint directory provided for loading.")
+        return func(self, *args, **kwargs)
+    return wrapper
+
+
+class CheckpointManager:
+    """ Manages the saving and loading of checkpoints for the model and optimizer.
+
+    Designed specifically to control the I/O of the state of a run from `saws.main()`.
+    """
+    extension = ".pth"
+
+    def __init__(
+        self,
+        fabric: L.Fabric,
+        load_dir: Path = None,
+        save_dir: Path = None,
+        base_name: str = "lit_model",
+        update_every_k: int = 100,
+        save_every_k: int = None,
+        save_top_k: int = None,
+        save_last_k: int = None,
+        save_weights_only: bool = False,
+        save_step_list: list[int] = None,
+        strict_load: bool = False,
+    ) -> None:
+        self.fabric = fabric
+
+        self.load_dir = load_dir
+        self.save_dir = save_dir
+        self.save_dir.mkdir(parents=True, exist_ok=True)
+        self.base_name = base_name
+
+        self.update_every_k = update_every_k
+        self.save_every_k = save_every_k
+        self.save_top_k = save_top_k  # TODO: add feature
+        self.save_last_k = save_last_k  # TODO: add feature
+        self.save_weights_only = save_weights_only  # TODO: add feature
+        self.save_step_list = save_step_list  # TODO: add feature
+        
+        self.strict_load = strict_load
+
+        assert bool(
+            self.save_every_k or self.save_top_k or self.save_last_k or self.save_step_list
+        ) != bool(self.update_every_k), "Cannot both save update last checkpoint while saving new!"
+        
+    def _extract_checkpoint_id(self, filename) -> int | None:
+        pattern = rf'^{re.escape(self.base_name)}(_(\d+))?{re.escape(self.extension)}$'
+        match = re.match(pattern, filename)
+        
+        if match:
+            # If there's a number, return it as an integer, otherwise return -1
+            return int(match.group(2)) if match.group(2) else -1
+        else:
+            # Return None if the filename doesn't match the pattern at all
+            return None
+    
+    def _list_available_checkpoints(self) -> dict[int, Path]:
+        assert self.load_dir.exists(), f"Checkpoint directory {self.load_dir} does not exist."
+        checkpoints = list(self.load_dir.glob(f"{self.base_name}*{self.extension}"))
+        _checkpoint_dict = dict()
+        for _ckpt in checkpoints:
+            key = self._extract_checkpoint_id(_ckpt.name)
+            if key is not None:
+                _checkpoint_dict[key] = _ckpt
+            else:
+                # TODO: raise a warning here
+                pass
+        return _checkpoint_dict
+
+    def _get_last_checkpoint(self) -> Path | None:
+        checkpoints = self._list_available_checkpoints()
+        if len(checkpoints) == 1:
+            return list(checkpoints.values())
+        elif len(checkpoints) > 1:
+            if max(checkpoints.keys()) == 0:
+                return checkpoints[-1]
+            return checkpoints[max(checkpoints.keys())]
+        else:
+            return None
+
+    def get_checkpoint_name(self, step: int | None = None) -> str:
+        if step is not None and (
+            self.save_every_k is not None or \
+            self.save_step_list is not None or \
+            self.save_top_k is not None or \
+            self.save_last_k is not None
+        ):
+            return f"{self.base_name}_{step}{self.extension}"
+        return f"{self.base_name}{self.extension}"
+
+    @save_check
+    def save_checkpoint(
+        self,
+        state: dict,
+        train_step: int | None = None,
+        **kwargs
+    ) -> None:
+        checkpoint_name = self.get_checkpoint_name(train_step)
+        self.fabric.print(f"Saving state to {str(self.save_dir)}")
+        # This will save all torch related artifacts with their state_dict
+        self.fabric.save(Path(self.save_dir / checkpoint_name), state)
+        self.fabric.print(self.save_dir.parent)
+        if self.fabric.global_rank == 0:
+            save_config(state["model"].config, self.save_dir)
+
+    @load_check
+    def load_checkpoint(
+        self,
+        state: dict | None,
+        train_step: int | None = None
+    ) -> tuple[dict, Path]:
+        if train_step is None:
+            # if train_step not provided, load the last checkpoint
+            checkpoint_name = self._get_last_checkpoint()
+        else:
+            # if train_step is provided, load the checkpoint with the corresponding step, if present
+            _checkpoints = [
+                ckpt for ckpt in self._list_available_checkpoints() if train_step in ckpt
+            ]
+            checkpoint_name = _checkpoints[0] if _checkpoints else None
+        if checkpoint_name is None:
+            raise FileNotFoundError(f"No checkpoint found in {self.load_dir}")
+        self.fabric.print(f"Loading state from {str(self.load_dir)}")
+        # This will load all torch related artifacts with their state dictionary,
+        remainder = self.fabric.load(path=Path(self.load_dir / checkpoint_name), state=state)
+        # TODO: Load random states
+        model_config_path = Path(self.load_dir / "model_config.yaml")
+        return remainder, model_config_path
