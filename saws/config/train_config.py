@@ -245,26 +245,26 @@ class TrainConfig(BaseConfig):
     """Path to save checkpoint, random states, etc. for continued training.
     Equivalent to `save_dir` in `Checkpointer`.
     """
-    update_every_k: int = 100,
+    update_every_k: int | None = 100
     """Number of steps after which to update the checkpoint.
     Retains the same name for the checkpoint and replaces/updates it.
     """
-    save_every_k: int = None,
+    save_every_k: int | None = None
     """Number of steps after which to save the state.
     Saves the state with the step appended to the filename as f"{base_name}_{step}.pth"
     """
-    save_top_k: int = None,
+    save_top_k: int | None = None
     """Number of top checkpoints to save.
     Saves the top k checkpoints based on the best pretraining loss seen.
     """
-    save_last_k: int = None,
+    save_last_k: int | None = None
     """Saves the last k checkpoints.
     Saves the last k checkpoints based on the last k steps saved as f"{base_name}_{step}.pth".
     """
-    save_weights_only: bool = False,
+    save_weights_only: bool = False
     """Saves only the weights of the model.
     """
-    save_step_list: list[int] = None,
+    save_step_list: list[int] | None = None
     """Save the state at specific steps.
     For example: [100, 200, 300] will save files as 
     f"{base_name}_100.pth", f"{base_name}_200.pth", f"{base_name}_300.pth", etc.
