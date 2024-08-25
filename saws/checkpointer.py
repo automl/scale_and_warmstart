@@ -56,7 +56,6 @@ class CheckpointManager:
 
         self.load_dir = load_dir
         self.save_dir = save_dir
-        self.save_dir.mkdir(parents=True, exist_ok=True)
         self.base_name = base_name
 
         self.update_every_k = update_every_k
@@ -124,6 +123,7 @@ class CheckpointManager:
         train_step: int | None = None,
         **kwargs
     ) -> None:
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         checkpoint_name = self.get_checkpoint_name(train_step)
         self.fabric.print(f"Saving state to {str(self.save_dir)}")
         # This will save all torch related artifacts with their state_dict
