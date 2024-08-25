@@ -6,6 +6,11 @@ import torch
 from torch.optim.optimizer import Optimizer
 
 
+LR_SCHEDULER_MAP = {
+    "cosine": "CosineAnnealingLR",
+}
+
+
 class LRScheduler:
     def __init__(
         self,
@@ -33,11 +38,11 @@ class LRScheduler:
         self.init_lr = 0.0 if self.n_warmup else max_lr
 
         # TODO: write an adapter for all torch.optim.LRScheduler classes
-        if torch_scheduler and torch_scheduler == "CosineAnnealingLR":
+        if torch_scheduler and torch_scheduler == "cosine":
             torch_scheduler_args = {} if torch_scheduler_args is None else torch_scheduler_args
             torch_scheduler_args["T_max"] = max_steps - self.n_warmup - self.n_cooldown
 
-        self.torch_scheduler = torch_scheduler
+        self.torch_scheduler = LR_SCHEDULER_MAP[torch_scheduler] if torch_scheduler else None
         self.torch_scheduler_args = torch_scheduler_args
         self.cooldown_type = cooldown_type
 
