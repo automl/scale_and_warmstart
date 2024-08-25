@@ -4,7 +4,7 @@ import dataclasses
 from dataclasses import asdict, dataclass, fields, is_dataclass
 from functools import partial
 from pathlib import Path
-from types import FunctionType
+from types import FunctionType, MethodType
 from typing import Any, Callable, TypeVar
 
 import yaml

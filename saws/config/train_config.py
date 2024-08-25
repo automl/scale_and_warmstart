@@ -16,6 +16,7 @@ from saws.config.ConfigWrapper import ConfigWrapper
 from saws.config.data_config import DataHandler, preprocess_wikitext
 from saws.config.eval_config import EvalHandler
 from saws.config.log_args import LoggingArgs
+from saws.config.warmstart_config import WarmstartConfig as WarmstartConfig
 from saws.lr_utils import LRScheduler
 from saws.model import GPT_Scales
 
@@ -270,6 +271,10 @@ class TrainConfig(BaseConfig):
     f"{base_name}_100.pth", f"{base_name}_200.pth", f"{base_name}_300.pth", etc.
     """
 
+    # warmstarting setting
+    warmstart_config: dict[str, Any] | None = None
+    warmstart_config_path: Path | None = None
+
     def __post_init__(self) -> None:
         super().__post_init__()
 
@@ -351,6 +356,16 @@ class TrainConfig(BaseConfig):
             global_log_step=self.global_log_step,
             log_dir=None,
         )
+
+        # resolve warmstart config
+        assert self.warmstart_config is None or self.warmstart_config_path is None, \
+            "Only one of `warmstart_config` or `warmstart_config_path` can be set."
+        if self.warmstart_config_path:
+            self.warmstart_config = WarmstartConfig(base_model_path=Path(__file__)).from_path(
+                self.warmstart_config_path
+            )
+        else:
+            self.warmstart_config = WarmstartConfig(**self.warmstart_config)
 
     @property
     def true_weight_decay(self) -> float:

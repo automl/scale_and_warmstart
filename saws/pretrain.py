@@ -17,9 +17,11 @@ from torch.utils.data import DataLoader
 
 from saws.config.data_config import DataHandler
 from saws.config.train_config import TrainConfig
+from saws.config.warmstart_config import WarmstartConfig
 from saws.model import GPT_Scales, file_data_share, initialize_weights
 from saws.tblog_utils import load_tb
 from saws.checkpointer import CheckpointManager
+from saws.warmstart.warmstarter import Warmstarter
 
 
 def main(
@@ -83,7 +85,6 @@ def main(
     with open(out_dir / "info.yaml", "w") as f:
         yaml.dump(_info, f)
 
-    # Note, this train_args is NOT the same as the one passed to the function
     train_args.write_yaml(out_dir / "train_config_post_init.yaml", ignore_defaults=False)
 
     train_time = time.time()
@@ -209,6 +210,18 @@ def init_state(
         save_step_list=train_args.save_step_list,
     )
 
+    # Inject warmstarting
+    if train_args.warmstart_config.is_active():
+        warm = Warmstarter(
+            config=train_args.warmstart_config,
+            target_model=states["model"],  # NOTE: `states["model"]` is pass-by-reference in `.trigger()`
+        )
+        _states = warm.trigger(states)
+        for k, v in _states.items():
+            # to copy optimizer states, if available
+            states[k] = v
+
+    # Save the weights at initialization
     if save_init_state:
         # a temporary object to ensure the initialization weights are always saved
         CheckpointManager(
@@ -276,11 +289,16 @@ def train(
         input_ids = batch[:, 0:max_seq_length].contiguous().long()
         targets = batch[:, 1 : (max_seq_length + 1)].contiguous().long()
 
+        _logging_steps = states["train_steps"]
+        # Adding the warmstart steps buffer to obtain easy visualization of continued loss curves
+        if isinstance(train_args.warmstart_config, WarmstartConfig):
+            _logging_steps += train_args.warmstart_config.warmstart_steps_buffer
+
         with fabric.no_backward_sync(module=states["model"], enabled=is_accumulating):
             logits = states["model"](input_ids)
             logger.output_logits_mean(
                 logits=logits,
-                step=states["train_steps"],
+                step=_logging_steps,
                 fabric=fabric,
                 is_accumulating=is_accumulating,
                 accumulation_iters=accumulation_iters,
@@ -288,21 +306,21 @@ def train(
             )
             logger.output_logits_max(
                 logits=logits,
-                step=states["train_steps"],
+                step=_logging_steps,
                 fabric=fabric,
                 is_accumulating=is_accumulating,
                 last=last_step,
             )
             logger.max_attention_logits_per_layer(
                 attn_logits=file_data_share.layer_wise_max_attn_weight,
-                step=states["train_steps"],
+                step=_logging_steps,
                 fabric=fabric,
                 is_accumulating=is_accumulating,
                 last=last_step,
             )
             logger.max_attention_logits_all(
                 attn_logits=file_data_share.layer_wise_max_attn_weight,
-                step=states["train_steps"],
+                step=_logging_steps,
                 fabric=fabric,
                 is_accumulating=is_accumulating,
                 last=last_step,
@@ -330,11 +348,11 @@ def train(
                     max_norm=train_args.clip_max_norm,
                     clip_val=train_args.clip_max_val,
                 )
-            logger.total_gradient_norm(model=states["model"], step=states["train_steps"], last=last_step)
-            logger.gradient_norm_per_layer(model=states["model"], step=states["train_steps"], last=last_step)
-            logger.learning_rate(optimizer=states["optimizer"], step=states["train_steps"], last=last_step)
-            logger.weight_spectra_max(model=states["model"], step=states["train_steps"], last=last_step)
-            logger.weight_spectra_diff(model=states["model"], step=states["train_steps"], last=last_step)
+            logger.total_gradient_norm(model=states["model"], step=_logging_steps, last=last_step)
+            logger.gradient_norm_per_layer(model=states["model"], step=_logging_steps, last=last_step)
+            logger.learning_rate(optimizer=states["optimizer"], step=_logging_steps, last=last_step)
+            logger.weight_spectra_max(model=states["model"], step=_logging_steps, last=last_step)
+            logger.weight_spectra_diff(model=states["model"], step=_logging_steps, last=last_step)
 
             states["optimizer"].step()
             logger.optimizer_stats(step=states["train_steps"], optimizer=states["optimizer"])
@@ -353,7 +371,7 @@ def train(
             # get the mean loss from all devices
             loss = fabric.all_reduce(torch.tensor(device_running_loss), reduce_op="mean")
             result["train_loss"] = loss.item()
-            logger.train_loss(loss=loss, step=states["train_steps"], last=last_step)
+            logger.train_loss(loss=loss, step=_logging_steps, last=last_step)
             fabric.print(
                 f"Train Step {states['train_steps']} - Tokens {states['train_tokens']} - Total Loss {loss.item()}"
                 f" - Current Throughput {current_throughput} - Avg Throughput {avg_throughput}"
@@ -377,7 +395,7 @@ def train(
                 max_seq_length,
                 train_args.max_val_steps,
             )
-            logger.validation_loss(val_loss, step=states["train_steps"], last=last_step)
+            logger.validation_loss(val_loss, step=_logging_steps, last=last_step)
             fabric.print(f"Validation Loss: {val_loss}")
             result["train_steps"] = states["train_steps"]
             result["val_loss"] = val_loss.detach().cpu().numpy().tolist()
