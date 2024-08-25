@@ -38,6 +38,28 @@ def split_architecture(keys):
     return layers
 
 
+def _check_warmstart_tensors(base: torch.Tensor, target: torch.Tensor) -> None:
+    """Checks if the base and target tensors have the same shape.
+
+    Args:
+        base: The base tensor.
+        target: The target tensor.
+    """
+    assert all(t >= b for t, b in zip(target.shape, base.shape)), \
+        "The target tensor must be greater or equal to the base tensor for every dimension."
+
+
+def _check_warmstart_dicts(base: dict, target: dict) -> None:
+    """Checks if the base and target dictionaries have the same keys.
+
+    Args:
+        base: The base dictionary.
+        target: The target dictionary.
+    """
+    assert sorted(base.keys()) == sorted(target.keys()), \
+        "The keys of the base and target models must match."
+
+
 def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Pads the base tensor with zeros to match the shape of the target tensor.
     
@@ -49,13 +71,11 @@ def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Ten
         The padded tensor.
     """
     assert len(base.shape) == len(target.shape), "Tensors must have the same number of dimensions."
+    _check_warmstart_tensors(base, target)
 
     if base.shape == target.shape:
         # copies the base model weights to the target model as the sizes are the same
         return base
-
-    assert all(t >= b for t, b in zip(target.shape, base.shape)), \
-        "The target tensor must be greater or equal to the base tensor for every dimension."
 
     # create a target-sized tensor with 0s
     target = torch.zeros_like(target)
@@ -86,8 +106,9 @@ def pad_zeros_model(
     if isinstance(target, torch.nn.Module):
         _target = target.state_dict()
 
-    assert sorted(base.keys()) == sorted(_target.keys()), \
-        "The keys of the base and target models must match."
+    # assert sorted(base.keys()) == sorted(target.keys()), \
+    #     "The keys of the base and target models must match."
+    _check_warmstart_dicts(base, _target)
 
     for k in _target.keys():
         _target[k] = _pad_tensors_to_zeros(base[k], _target[k])
@@ -97,3 +118,11 @@ def pad_zeros_model(
     else:
         target = _target
     return target
+
+
+def slice_from_base_to_target(
+    base: torch.nn.Module | dict,
+    target: torch.nn.Module | dict,
+    **kwargs,
+) -> torch.nn.Module | dict:
+    pass

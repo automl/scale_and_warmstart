@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any, Literal
 import yaml
 
-from saws.warmstart.utils import pad_zeros_model
+from saws.warmstart.utils import pad_zeros_model, slice_from_base_to_target
 
 
 WARMSTARTING_MAP = {
     "zeros": pad_zeros_model,
+    "slice": slice_from_base_to_target,
 }
 
 
