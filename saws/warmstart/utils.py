@@ -120,9 +120,62 @@ def pad_zeros_model(
     return target
 
 
+def _sample_and_fill(
+    base: torch.nn.modules.module.Module | dict,
+    target: torch.nn.modules.module.Module | dict,
+) -> torch.nn.modules.module.Module | dict:    
+    """Fills the target tensor or module with samples from the base tensor or module.
+
+    The function first duplicates available columns from the base to complete a matrix 
+    with base.shape[0] rows filled.
+    Then, it samples rows from the available rows and columns in the base.
+
+    Args:
+        base (torch.nn.modules.module.Module | dict): The tensor or module to sample from. 
+            It should have shape (N, M).
+        target (torch.nn.modules.module.Module | dict): The tensor or module to fill with samples. 
+            It should have shape (P, Q).
+
+    Returns:
+        torch.nn.modules.module.Module | dict: The target tensor or module, 
+            filled with samples from the base.
+
+    Note:
+        The function modifies the target in-place for the column sampling, 
+            but returns a new tensor or module for the row sampling.
+    """
+    assert len(base.shape) <= 2 and len(target.shape) <=2, \
+        "This function supports only up to 2-dimensional tensors!"
+
+    # sampling for columns across available rows and columns 
+    # i.e., duplicating available columns to complete a matrix with base.shape[0] rows filled
+    reshape_flag = False
+    if len(base.shape) == 1:
+        reshape_flag = True
+        base = base.reshape(1, base.shape[0])
+        target = target.reshape(1, target.shape[0])
+
+    idxs = torch.randint(0, base.shape[1], (target.shape[1],))
+    idxs[:base.shape[1]] = torch.arange(0, base.shape[1])
+    target[:base.shape[0], :] = target[:base.shape[0], idxs]
+
+    # sampling for rows across available rows and columns
+    idxs = torch.randint(0, base.shape[0], (target.shape[0],))
+    idxs[:base.shape[0]] = torch.arange(0, base.shape[0])
+    target = target[idxs, :]
+
+    if reshape_flag:
+        target = target[0, :]
+
+    return target
+
+
 def slice_from_base_to_target(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     **kwargs,
-) -> torch.nn.Module | dict:
-    pass
+) -> torch.nn.Module:
+    target = pad_zeros_model(base, target)
+    for k, v in target.state_dict().items():
+        target.state_dict()[k] = _sample_and_fill(base[k], v)
+    return target
