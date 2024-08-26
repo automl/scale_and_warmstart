@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 import torch
 from datasets import Dataset, DatasetDict, concatenate_datasets, load_dataset
+from litdata import TokensLoader
 from litdata.processing.functions import optimize
 from litdata.streaming.dataloader import StreamingDataLoader
 from litdata.streaming.dataset import StreamingDataset
@@ -207,12 +208,14 @@ class DataHandler(BaseConfig):
                 **self.tokenizer_fn_kwargs,
             )
             # TODO: Script to find out optimal data prep batch size to speed up large datasets
+            # Warn: We are using a TokensLoader which restricts us to NLP
             optimize(
                 fn=token_fn,
                 inputs=list(range(len(dataset))),
                 output_dir=str(split_output_path),
                 chunk_bytes="64MB",
                 batch_size=1024,
+                item_loader=TokensLoader(),
             )
         self.write_yaml(self.binary_path, ignore_defaults=False)
 
