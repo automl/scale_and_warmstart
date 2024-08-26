@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any, Literal
 import yaml
 
-from saws.warmstart.utils import pad_zeros_model
+from saws.warmstart.utils import pad_zeros_model, slice_from_base_to_target
 
 
 WARMSTARTING_MAP = {
     "zeros": pad_zeros_model,
+    "slice": slice_from_base_to_target,
 }
 
 
@@ -22,7 +23,7 @@ class WarmstartConfig:
     buffer_logging: bool = True
     base_model_path: str | None = None
 
-    warmstarting_type: Literal["zeros", "slice"] = "zeros"
+    warmstart_type: Literal["zeros", "slice"] = "zeros"
     warmstarting_args: dict[str, Any] | None = None
     
     warmstart_steps_buffer: int = 0
@@ -40,7 +41,7 @@ class WarmstartConfig:
 
     def warmer(self) -> partial:
         return partial(
-            WARMSTARTING_MAP[self.warmstarting_type],
+            WARMSTARTING_MAP[self.warmstart_type],
             **self.warmstarting_args
         )
 

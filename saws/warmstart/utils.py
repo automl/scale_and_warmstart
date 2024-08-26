@@ -38,6 +38,28 @@ def split_architecture(keys):
     return layers
 
 
+def _check_warmstart_tensors(base: torch.Tensor, target: torch.Tensor) -> None:
+    """Checks if the base and target tensors have the same shape.
+
+    Args:
+        base: The base tensor.
+        target: The target tensor.
+    """
+    assert all(t >= b for t, b in zip(target.shape, base.shape)), \
+        "The target tensor must be greater or equal to the base tensor for every dimension."
+
+
+def _check_warmstart_dicts(base: dict, target: dict) -> None:
+    """Checks if the base and target dictionaries have the same keys.
+
+    Args:
+        base: The base dictionary.
+        target: The target dictionary.
+    """
+    assert sorted(base.keys()) == sorted(target.keys()), \
+        "The keys of the base and target models must match."
+
+
 def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Pads the base tensor with zeros to match the shape of the target tensor.
     
@@ -49,13 +71,11 @@ def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Ten
         The padded tensor.
     """
     assert len(base.shape) == len(target.shape), "Tensors must have the same number of dimensions."
+    _check_warmstart_tensors(base, target)
 
     if base.shape == target.shape:
         # copies the base model weights to the target model as the sizes are the same
         return base
-
-    assert all(t >= b for t, b in zip(target.shape, base.shape)), \
-        "The target tensor must be greater or equal to the base tensor for every dimension."
 
     # create a target-sized tensor with 0s
     target = torch.zeros_like(target)
@@ -86,8 +106,9 @@ def pad_zeros_model(
     if isinstance(target, torch.nn.Module):
         _target = target.state_dict()
 
-    assert sorted(base.keys()) == sorted(_target.keys()), \
-        "The keys of the base and target models must match."
+    # assert sorted(base.keys()) == sorted(target.keys()), \
+    #     "The keys of the base and target models must match."
+    _check_warmstart_dicts(base, _target)
 
     for k in _target.keys():
         _target[k] = _pad_tensors_to_zeros(base[k], _target[k])
@@ -96,4 +117,65 @@ def pad_zeros_model(
         target.load_state_dict(_target)
     else:
         target = _target
+    return target
+
+
+def _sample_and_fill(
+    base: torch.nn.modules.module.Module | dict,
+    target: torch.nn.modules.module.Module | dict,
+) -> torch.nn.modules.module.Module | dict:    
+    """Fills the target tensor or module with samples from the base tensor or module.
+
+    The function first duplicates available columns from the base to complete a matrix 
+    with base.shape[0] rows filled.
+    Then, it samples rows from the available rows and columns in the base.
+
+    Args:
+        base (torch.nn.modules.module.Module | dict): The tensor or module to sample from. 
+            It should have shape (N, M).
+        target (torch.nn.modules.module.Module | dict): The tensor or module to fill with samples. 
+            It should have shape (P, Q).
+
+    Returns:
+        torch.nn.modules.module.Module | dict: The target tensor or module, 
+            filled with samples from the base.
+
+    Note:
+        The function modifies the target in-place for the column sampling, 
+            but returns a new tensor or module for the row sampling.
+    """
+    assert len(base.shape) <= 2 and len(target.shape) <=2, \
+        "This function supports only up to 2-dimensional tensors!"
+
+    # sampling for columns across available rows and columns 
+    # i.e., duplicating available columns to complete a matrix with base.shape[0] rows filled
+    reshape_flag = False
+    if len(base.shape) == 1:
+        reshape_flag = True
+        base = base.reshape(1, base.shape[0])
+        target = target.reshape(1, target.shape[0])
+
+    idxs = torch.randint(0, base.shape[1], (target.shape[1],))
+    idxs[:base.shape[1]] = torch.arange(0, base.shape[1])
+    target[:base.shape[0], :] = target[:base.shape[0], idxs]
+
+    # sampling for rows across available rows and columns
+    idxs = torch.randint(0, base.shape[0], (target.shape[0],))
+    idxs[:base.shape[0]] = torch.arange(0, base.shape[0])
+    target = target[idxs, :]
+
+    if reshape_flag:
+        target = target[0, :]
+
+    return target
+
+
+def slice_from_base_to_target(
+    base: torch.nn.Module | dict,
+    target: torch.nn.Module | dict,
+    **kwargs,
+) -> torch.nn.Module:
+    target = pad_zeros_model(base, target)
+    for k, v in target.state_dict().items():
+        target.state_dict()[k] = _sample_and_fill(base[k], v)
     return target
