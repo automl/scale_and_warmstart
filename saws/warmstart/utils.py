@@ -179,3 +179,23 @@ def slice_from_base_to_target(
     for k, v in target.state_dict().items():
         target.state_dict()[k] = _sample_and_fill(base[k], v)
     return target
+
+
+def shrink_and_perturb(
+    base: torch.nn.Module | dict,
+    target: torch.nn.Module | dict,
+    warm_type: str = "slice",
+    shrinking_factor: float = 0.5,
+    perturbation_sigma: float = 1,
+    **kwargs,
+) -> torch.nn.Module:
+    if warm_type == "zeros":
+        target = pad_zeros_model(base, target)
+    else:
+        target = slice_from_base_to_target(base, target)
+    for k, v in target.state_dict().items():
+        target.state_dict()[k] = (
+            v * shrinking_factor +
+            torch.normal(0, perturbation_sigma, target.state_dict()[k].shape)  
+        )
+    return target 
