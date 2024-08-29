@@ -214,6 +214,19 @@ class LoggingArgs:
     def validation_loss(self, value: float, step: int) -> None:
         self.writer.add_scalar(tag="Validation Loss", scalar_value=value, global_step=step)
 
+    @should_log
+    def attention_distribution(self, attn_matrix: torch.Tensor, step: int) -> None:
+        """
+        Logs the attention distribution of the heads for all layers given a random sample at the end of training.
+        This is useful if we want to use progressively stacking 2.0 for depth expansion as described in
+        https://arxiv.org/abs/2011.13635
+        The argument in the paper is that if the attention distributions in different layers is similar we can just
+        duplicate layers to increase depth.
+        :param attn_matrix:
+        :param step:
+        """
+        raise NotImplementedError("Attention distribution logging is not implemented yet")
+
     def close(self) -> None:
         if self.writer is not None:
             self.writer.close()
