@@ -28,6 +28,9 @@ class Warmstarter:
         if self.warmstart_config.buffer_logging:
             # Training steps buffer loaded from the base model training steps
             self.warmstart_config.set_warmstart_steps_buffer(_states["train_steps"])
+        if not self.warmstart_config.restart_dataloader:
+            # Resume the dataloader
+            self.warmstart_config.set_warmstart_data_buffer(_states["train_steps"])
 
         # Execute the warmstart function (a partial function)
         self.warmstart_config.warmer()(_states["model"], self.target_model)

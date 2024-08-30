@@ -270,9 +270,11 @@ def train(
     # wait for all processes
     fabric.barrier()
 
+    # calculating steps elapsed for both warmstart and current model's training resume
+    _steps_elapsed = max(states["train_steps"], train_args.warmstart_config.warmstart_data_buffer)
     # accounting for steps gone in the previous training
     for i, _batch in enumerate(train_iterator):
-        if i == states["train_steps"]:
+        if i == _steps_elapsed:
             break
 
     # main training loop
