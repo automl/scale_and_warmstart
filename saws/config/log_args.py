@@ -12,6 +12,8 @@ import torch.nn
 from torch.optim import Optimizer
 from torch.utils.tensorboard import SummaryWriter
 
+from mup import coord_check
+
 from saws.utils import (
     gradient_l2_norm_per_layer,
     total_gradient_l2_norm,
@@ -173,6 +175,59 @@ class LoggingArgs:
     def total_gradient_norm(self, model: torch.nn.Module, step: int) -> None:
         total_norm = total_gradient_l2_norm(model)
         self.writer.add_scalar(tag="Total Gradient Norm", scalar_value=total_norm, global_step=step)
+
+    @should_log
+    def coord_check(
+        self,
+        model: torch.nn.Module,
+        val_dataloader: torch.utils.data.DataLoader,
+        step: int,
+        max_seq_length: int,
+        is_accumulating: bool,
+    ) -> None:
+        if not is_accumulating:
+            batch = next(iter(val_dataloader))
+            input_ids = batch[:, 0:max_seq_length].contiguous().long()
+            remove_hooks = []
+            records = []
+            FDICT = {n: v for n, v in coord_check.FDICT.items() if n in ["l1", "l2"]}
+            for name, module in model.named_modules():
+                if isinstance(module, torch.nn.Linear):
+                    hook = module.register_forward_hook(
+                        coord_check._record_coords(
+                            records=records,
+                            width=None,
+                            modulename=name,
+                            t=0,
+                            output_fdict=FDICT,
+                            input_fdict={},
+                            param_fdict=FDICT,
+                        )
+                    )
+                    remove_hooks.append(hook)
+            with torch.no_grad():
+                model(input_ids)
+            for hook in remove_hooks:
+                hook.remove()
+            for record in records:
+                if "param" in record["module"]:
+                    self.writer.add_scalar(
+                        tag=f"L1 weights per layer/{record['module']}", scalar_value=record["l1"], global_step=step
+                    )
+                    self.writer.add_scalar(
+                        tag=f"L2 weights per layer/{record['module']}", scalar_value=record["l2"], global_step=step
+                    )
+                else:
+                    self.writer.add_scalar(
+                        tag=f"L1 activations per layer/{record['module']}",
+                        scalar_value=record["l1"],
+                        global_step=step,
+                    )
+                    self.writer.add_scalar(
+                        tag=f"L2 activations per layer/{record['module']}",
+                        scalar_value=record["l2"],
+                        global_step=step,
+                    )
 
     @should_log
     def gradient_norm_per_layer(self, model: torch.nn.Module, step: int) -> None:
