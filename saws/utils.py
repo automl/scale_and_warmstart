@@ -106,6 +106,15 @@ def total_l2_norm(model: nn.Module) -> float:
     return total_norm**0.5
 
 
+def total_l1_norm(model: nn.Module) -> float:
+    total_norm = 0
+    parameters = [p for p in model.parameters() if p.grad is not None and p.requires_grad]
+    for p in parameters:
+        param_norm = p.detach().data.norm(1)
+        total_norm += param_norm.item()
+    return total_norm
+
+
 def l2_norm_per_layer(model: nn.Module, global_step: int) -> dict:
     layer_grad_norms = defaultdict(list)
     for name, param in model.named_parameters():
@@ -114,6 +123,16 @@ def l2_norm_per_layer(model: nn.Module, global_step: int) -> dict:
             layer_grad_norms[layer_id].append(param.detach().norm(2).item() ** 2)
     # calculating norm for each layer by summing the square of each parameter's gradient
     return {k: np.sum(v) ** 0.5 for k, v in layer_grad_norms.items()}
+
+
+def l1_norm_per_layer(model: nn.Module, global_step: int) -> dict:
+    layer_grad_norms = defaultdict(list)
+    for name, param in model.named_parameters():
+        if "transformer.h" in name and param.grad is not None and param.requires_grad:
+            layer_id = name.split(".transformer.h.")[-1].split(".")[0]  # extract the layer ID
+            layer_grad_norms[layer_id].append(param.detach().norm(1).item())
+    # calculating norm for each layer by summing the square of each parameter's gradient
+    return {k: np.sum(v) for k, v in layer_grad_norms.items()}
 
 
 def total_gradient_l2_norm(model: nn.Module) -> float:
