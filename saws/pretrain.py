@@ -279,8 +279,10 @@ def train(
     _steps_elapsed = (
         states["train_steps"] +   # steps elapsed in the current training
         train_args.warmstart_config.warmstart_data_buffer  # steps resumed from base model
+        # NOTE: Assuming that batch and context size of the base model is the same as current run
     )
-    states["train_tokens"] += _steps_elapsed * tokens_per_step
+    # TODO: edit train tokens seen based on a flag
+    # states["train_tokens"] += _steps_elapsed * tokens_per_step
     # accounting for steps gone in the previous training
     for i, _ in enumerate(train_iterator):
         if i == _steps_elapsed:
@@ -360,6 +362,8 @@ def train(
                     max_norm=train_args.clip_max_norm,
                     clip_val=train_args.clip_max_val,
                 )
+            logger.total_l2_norm(model=states["model"], step=_logging_steps, last=last_step)
+            logger.l2_norm_per_layer(model=states["model"], step=_logging_steps, last=last_step)
             logger.total_gradient_norm(model=states["model"], step=_logging_steps, last=last_step)
             logger.gradient_norm_per_layer(model=states["model"], step=_logging_steps, last=last_step)
             logger.learning_rate(optimizer=states["optimizer"], step=_logging_steps, last=last_step)

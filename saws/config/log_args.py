@@ -14,7 +14,9 @@ from torch.utils.tensorboard import SummaryWriter
 
 from saws.utils import (
     gradient_l2_norm_per_layer,
+    l2_norm_per_layer,
     total_gradient_l2_norm,
+    total_l2_norm,
     weight_spectra,
 )
 
@@ -181,6 +183,19 @@ class LoggingArgs:
         # log to TensorBoard as separate plots
         for layer, norm in layer_grad_norms.items():
             self.writer.add_scalar(tag=f"Per-layer Gradient Norm/layer{layer}", scalar_value=norm, global_step=step)
+
+    @should_log
+    def total_l2_norm(self, model: torch.nn.Module, step: int) -> None:
+        total_norm = total_l2_norm(model)
+        self.writer.add_scalar(tag="Total L2 Norm", scalar_value=total_norm, global_step=step)
+
+    @should_log
+    def l2_norm_per_layer(self, model: torch.nn.Module, step: int) -> None:
+        layer_grad_norms = l2_norm_per_layer(model, step)
+
+        # log to TensorBoard as separate plots
+        for layer, norm in layer_grad_norms.items():
+            self.writer.add_scalar(tag=f"L2 Norm/layer{layer}", scalar_value=norm, global_step=step)
 
     @should_log
     def weight_spectra_max(self, model: torch.nn.Module, step: int) -> None:
