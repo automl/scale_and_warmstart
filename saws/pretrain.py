@@ -41,7 +41,6 @@ def main(
         train_args=train_args,
         out_dir=out_dir,
     )
-
     device_count = train_args.devices
 
     fabric.print(f"Device count:{device_count}")
@@ -209,7 +208,6 @@ def init_state(
         save_weights_only=train_args.save_weights_only,
         save_step_list=train_args.save_step_list,
     )
-
     # Inject warmstarting
     if train_args.warmstart_config.is_active():
         warm = Warmstarter(
@@ -234,8 +232,8 @@ def init_state(
             state=states,
             train_step=states["train_steps"],
         )
-
-    # load checkpoint state
+    
+    # Load checkpoint state
     if train_args.load_state_path is not None:
         # load the state here
         _, _ = ckpt_manager.load_checkpoint(states)
@@ -257,7 +255,11 @@ def train(
     tokens_per_step = train_args.block_size * effective_batch_size
     accumulation_iters = train_args.accumulation_iters
 
-    result: dict[str, int | list[float] | None] = {"train_steps": 0, "val_loss": None, "train_loss": None}
+    result: dict[str, int | list[float] | None] = {
+        "train_steps": 0,
+        "val_loss": None,
+        "train_loss": None
+    }
     # Let's use cycleiterator to do max tokens...
     train_iterator = CycleIterator(train_dataloader)
 
@@ -270,12 +272,20 @@ def train(
     # wait for all processes
     fabric.barrier()
 
+    #######################################################
+    # Step + Tokens calculator + Dataloader state setting #
+    #######################################################
     # calculating steps elapsed for both warmstart and current model's training resume
-    _steps_elapsed = max(states["train_steps"], train_args.warmstart_config.warmstart_data_buffer)
+    _steps_elapsed = (
+        states["train_steps"] +   # steps elapsed in the current training
+        train_args.warmstart_config.warmstart_data_buffer  # steps resumed from base model
+    )
+    states["train_tokens"] += _steps_elapsed * tokens_per_step
     # accounting for steps gone in the previous training
-    for i, _batch in enumerate(train_iterator):
+    for i, _ in enumerate(train_iterator):
         if i == _steps_elapsed:
             break
+    #######################################################
 
     # main training loop
     for batch in train_iterator:
