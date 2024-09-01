@@ -146,11 +146,7 @@ def init_state(
     # accessing this attribute here so base and delta models
     # can be garbage collected before the target model is loaded
     mup_base_shape = train_args.mup_base_shape
-    states: Dict[str, Any] = {
-        "train_tokens": 0,
-        "train_steps": 0,
-        "torch_scheduler": train_args.lr_scheduler.scheduler
-    }
+    states: Dict[str, Any] = {"train_tokens": 0, "train_steps": 0, "torch_scheduler": train_args.lr_scheduler.scheduler}
     states["model"] = GPT_Scales(train_args.model_config, mup_init=mup_base_shape is not None)
 
     if mup_base_shape is not None:
@@ -338,6 +334,13 @@ def train(
                 fabric=fabric,
                 is_accumulating=is_accumulating,
                 last=last_step,
+            )
+            logger.coord_check(
+                model=states["model"],
+                val_dataloader=val_dataloader,
+                step=_logging_steps,
+                max_seq_length=max_seq_length,
+                is_accumulating=is_accumulating,
             )
             logits = logits.reshape(-1, logits.size(-1))
             targets = targets.reshape(-1)
