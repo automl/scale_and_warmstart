@@ -12,6 +12,8 @@ import torch.nn
 from torch.optim import Optimizer
 from torch.utils.tensorboard import SummaryWriter
 
+from mup import coord_check
+
 from saws.utils import (
     gradient_l2_norm_per_layer,
     l1_norm_per_layer,
@@ -204,6 +206,58 @@ class LoggingArgs:
         for layer, norm in layer_grad_norms.items():
             self.writer.add_scalar(tag=f"Per-layer L2 Norm/layer{layer}", scalar_value=norm, global_step=step)
 
+    def coord_check(
+        self,
+        model: torch.nn.Module,
+        val_dataloader: torch.utils.data.DataLoader,
+        step: int,
+        max_seq_length: int,
+        is_accumulating: bool,
+    ) -> None:
+        if not is_accumulating:
+            batch = next(iter(val_dataloader))
+            input_ids = batch[:, 0:max_seq_length].contiguous().long()
+            remove_hooks = []
+            records = []
+            FDICT = {n: v for n, v in coord_check.FDICT.items() if n in ["l1", "l2"]}
+            for name, module in model.named_modules():
+                if isinstance(module, torch.nn.Linear):
+                    hook = module.register_forward_hook(
+                        coord_check._record_coords(
+                            records=records,
+                            width=None,
+                            modulename=name,
+                            t=0,
+                            output_fdict=FDICT,
+                            input_fdict={},
+                            param_fdict=FDICT,
+                        )
+                    )
+                    remove_hooks.append(hook)
+            with torch.no_grad():
+                model(input_ids)
+            for hook in remove_hooks:
+                hook.remove()
+            for record in records:
+                if "param" in record["module"]:
+                    self.writer.add_scalar(
+                        tag=f"L1 weights per layer/{record['module']}", scalar_value=record["l1"], global_step=step
+                    )
+                    self.writer.add_scalar(
+                        tag=f"L2 weights per layer/{record['module']}", scalar_value=record["l2"], global_step=step
+                    )
+                else:
+                    self.writer.add_scalar(
+                        tag=f"L1 activations per layer/{record['module']}",
+                        scalar_value=record["l1"],
+                        global_step=step,
+                    )
+                    self.writer.add_scalar(
+                        tag=f"L2 activations per layer/{record['module']}",
+                        scalar_value=record["l2"],
+                        global_step=step,
+                    )
+
     @should_log
     def gradient_norm_per_layer(self, model: torch.nn.Module, step: int) -> None:
         layer_grad_norms = gradient_l2_norm_per_layer(model, step)
@@ -243,6 +297,19 @@ class LoggingArgs:
     @should_log
     def validation_loss(self, value: float, step: int) -> None:
         self.writer.add_scalar(tag="Validation Loss", scalar_value=value, global_step=step)
+
+    @should_log
+    def attention_distribution(self, attn_matrix: torch.Tensor, step: int) -> None:
+        """
+        Logs the attention distribution of the heads for all layers given a random sample at the end of training.
+        This is useful if we want to use progressively stacking 2.0 for depth expansion as described in
+        https://arxiv.org/abs/2011.13635
+        The argument in the paper is that if the attention distributions in different layers is similar we can just
+        duplicate layers to increase depth.
+        :param attn_matrix:
+        :param step:
+        """
+        raise NotImplementedError("Attention distribution logging is not implemented yet")
 
     def close(self) -> None:
         if self.writer is not None:
