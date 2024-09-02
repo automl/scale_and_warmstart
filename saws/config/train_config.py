@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+import math
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -51,6 +52,8 @@ def resolve_model_config(
             raise ValueError("Only one of `model_name` or `model_config_path` can be set.")
         else:
             raise ValueError("Please specify `model_name` or `model_config_path`")
+    elif isinstance(model_config, dict):
+        config = Config(**model_config)
     else:
         return model_config
 
@@ -158,6 +161,8 @@ class TrainConfig(BaseConfig):
     """Weight Decay for AdamW optimizer."""
     max_val_steps: int
     """N of validation steps on validation data."""
+    max_micro_batch_size: int | None = None
+    """Hardware specific maximum batch size to enforce."""
     max_lr: float | None = None
     """The maximum Learning Rate."""
     accumulation_iters: int = 1
@@ -295,6 +300,11 @@ class TrainConfig(BaseConfig):
         self.trainable_params = num_parameters(GPT_Scales(self.model_config), requires_grad=True)
         self.devices = parse_devices(self.devices)
 
+        # check for max batch size allowed
+        if self.max_micro_batch_size is not None and self.max_micro_batch_size < self.micro_batch_size:
+            _total_batch_size = self.micro_batch_size * self.accumulation_iters
+            self.micro_batch_size = self.max_micro_batch_size
+            self.accumulation_iters = int(math.ceil(_total_batch_size / self.micro_batch_size))
         if isinstance(self.devices, str):
             raise ValueError("`devices` is wrongly initialized and should be an in")
 
