@@ -303,8 +303,11 @@ class TrainConfig(BaseConfig):
         # check for max batch size allowed
         if self.max_micro_batch_size is not None and self.max_micro_batch_size < self.micro_batch_size:
             _total_batch_size = self.micro_batch_size * self.accumulation_iters
-            self.micro_batch_size = self.max_micro_batch_size
-            self.accumulation_iters = int(math.ceil(_total_batch_size / self.micro_batch_size))
+            micro_batch_size_candidate = self.max_micro_batch_size
+            while _total_batch_size % micro_batch_size_candidate != 0:
+                micro_batch_size_candidate -= 1
+            self.micro_batch_size = micro_batch_size_candidate
+            self.accumulation_iters = int(_total_batch_size / self.micro_batch_size)
         if isinstance(self.devices, str):
             raise ValueError("`devices` is wrongly initialized and should be an in")
 
