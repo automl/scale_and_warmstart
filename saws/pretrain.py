@@ -228,7 +228,7 @@ def init_state(
             state=states,
             train_step=states["train_steps"],
         )
-    
+
     # Load checkpoint state
     if train_args.load_state_path is not None:
         # load the state here
@@ -251,11 +251,7 @@ def train(
     tokens_per_step = train_args.block_size * effective_batch_size
     accumulation_iters = train_args.accumulation_iters
 
-    result: dict[str, int | list[float] | None] = {
-        "train_steps": 0,
-        "val_loss": None,
-        "train_loss": None
-    }
+    result: dict[str, int | list[float] | None] = {"train_steps": 0, "val_loss": None, "train_loss": None}
     # Let's use cycleiterator to do max tokens...
     train_iterator = CycleIterator(train_dataloader)
 
@@ -273,8 +269,8 @@ def train(
     #######################################################
     # calculating steps elapsed for both warmstart and current model's training resume
     _steps_elapsed = (
-        states["train_steps"] +   # steps elapsed in the current training
-        train_args.warmstart_config.warmstart_data_buffer  # steps resumed from base model
+        states["train_steps"]  # steps elapsed in the current training
+        + train_args.warmstart_config.warmstart_data_buffer  # steps resumed from base model
         # NOTE: Assuming that batch and context size of the base model is the same as current run
     )
     # TODO: edit train tokens seen based on a flag
@@ -335,7 +331,7 @@ def train(
                 is_accumulating=is_accumulating,
                 last=last_step,
             )
-            logger.coord_check(
+            logger.l1_norm_activations_per_layer(
                 model=states["model"],
                 val_dataloader=val_dataloader,
                 step=_logging_steps,

@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 from litgpt.config import Config
 from litgpt.utils import num_parameters, save_config
-from mup import get_shapes, make_base_shapes
+from mup import get_shapes, make_base_shapes, coord_check
 
 from saws.lr_utils import LRScheduler
 from saws.model import GPT_Scales
@@ -144,6 +144,35 @@ def total_gradient_l2_norm(model: nn.Module) -> float:
     return total_norm**0.5
 
 
+def coord_check_util(
+    model: torch.nn.Module, val_dataloader: torch.utils.data.DataLoader, max_seq_length: int, metrics: list
+) -> list:
+    batch = next(iter(val_dataloader))
+    input_ids = batch[:, 0:max_seq_length].contiguous().long()
+    remove_hooks = []
+    records = []
+    FDICT = {n: v for n, v in coord_check.FDICT.items() if n in metrics}
+    for name, module in model.named_modules():
+        if isinstance(module, torch.nn.Linear):
+            hook = module.register_forward_hook(
+                coord_check._record_coords(
+                    records=records,
+                    width=None,
+                    modulename=name,
+                    t=0,
+                    output_fdict=FDICT,
+                    input_fdict={},
+                    param_fdict={},
+                )
+            )
+            remove_hooks.append(hook)
+    with torch.no_grad():
+        model(input_ids)
+    for hook in remove_hooks:
+        hook.remove()
+    return records
+
+
 def gradient_l2_norm_per_layer(model: nn.Module, global_step: int) -> dict:
     layer_grad_norms = defaultdict(list)
     for name, param in model.named_parameters():
@@ -163,12 +192,7 @@ def weight_spectra(model: nn.Module) -> dict:
     return singular_val_per_layer
 
 
-def get_mup_shape_base(
-    base_config: Config,
-    target_config: Config,
-    output_file: Path,
-    verbose: bool = False
-) -> None:
+def get_mup_shape_base(base_config: Config, target_config: Config, output_file: Path, verbose: bool = False) -> None:
     """Get the shape difference between two models with different scaling dimensions for muP.
 
     Refer to the `../examples/save_model_base_shape.py` script for more details.
