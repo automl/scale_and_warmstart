@@ -44,12 +44,12 @@ def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
     return steps * (tokens_per_step * parameters * 6)
 
 
-def create_res_recursive(result_dir: Path | str) -> pd.DataFrame:
+def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.DataFrame:
     """
     Recursively creates the results for the given result directory.
     """
     parquet_file = Path(result_dir) / "tb_logs.parquet"
-    if parquet_file.exists():
+    if parquet_file.exists() and not recompute_results:
         return pd.read_parquet(parquet_file)
 
     tb_logs = read_logs(result_dir)
@@ -58,17 +58,17 @@ def create_res_recursive(result_dir: Path | str) -> pd.DataFrame:
     with (result_dir / "info.yaml").open(encoding="utf-8") as yaml_file:
         info = yaml.safe_load(yaml_file)
     tb_logs['flops'] = calculate_flops(tb_logs['step'], info)
+    tb_logs['warmstart_stage'] = 0
 
     with (result_dir / "train_config_post_init.yaml").open(encoding="utf-8") as yaml_file:
         config = yaml.safe_load(yaml_file)
 
     if "warmstart_config" in config and config["warmstart_config"]["activate"]:
-        warm_tb_logs = create_res_recursive(config["warmstart_config"]["base_model_path"])
-
-        # To avoid overlapping steps, flops, and wall_time we add 1 to all values.
-        tb_logs['step'] += warm_tb_logs['step'].max() + 1
-        tb_logs['flops'] += warm_tb_logs['flops'].max() + 1
-        tb_logs['wall_time'] += warm_tb_logs['wall_time'].max() + 1
+        warm_tb_logs = create_res_recursive(config["warmstart_config"]["base_model_path"], recompute_results)
+        tb_logs['step'] += warm_tb_logs['step'].max()
+        tb_logs['flops'] += warm_tb_logs['flops'].max()
+        tb_logs['wall_time'] += warm_tb_logs['wall_time'].max()
+        tb_logs['warmstart_stage'] += 1
 
         tb_logs = pd.concat([warm_tb_logs, tb_logs], ignore_index=True)
 
@@ -96,7 +96,8 @@ def plot_results(results_dirs: list[Path | str],
                  x_axis: str = "flops",
                  metric: str = "Validation Loss",
                  smoothing=True,
-                 smoothing_window: int = 20) -> None:
+                 smoothing_window: int = 20,
+                 use_first_stage_warmstarting : bool = False) -> None:
     """
     Plots the results for the given result directories with matching run_names.
     """
@@ -112,6 +113,9 @@ def plot_results(results_dirs: list[Path | str],
         else:
             data = create_res_recursive(results_dir)[[x_axis, metric]]
         data.dropna(inplace=True, axis=0)
+
+        if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 0:
+            data = data[data['warmstart_stage'] > 0]
 
         if smoothing:
             bins = int(len(data) / smoothing_window)
@@ -136,11 +140,19 @@ def plot_all_results(
         x_axes: str = "flops",
         metrics: list[str] = "Validation Loss",
         smoothing=True,
-        smoothing_window: int = 20) -> None:
+        smoothing_window: int = 20,
+        use_first_stage_warmstarting: bool = False,
+        recompute_results: bool = False
+) -> None:
+
     """
     Plots all variations of axes and metrics for the results for the given result directories.
     The run_name at each index of run_names should match the results_dir at the same index in results_dirs.
     """
+    if recompute_results:
+        for result_dir in results_dirs:
+            create_res_recursive(result_dir, recompute_results=recompute_results)
+
     for metric in metrics:
         for x_axis in x_axes:
             plot_results(
@@ -150,9 +162,9 @@ def plot_all_results(
                 x_axis=x_axis,
                 metric=metric,
                 smoothing=smoothing,
-                smoothing_window=smoothing_window
+                smoothing_window=smoothing_window,
+                use_first_stage_warmstarting=use_first_stage_warmstarting,
             )
-
 
 def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -188,6 +200,12 @@ def get_args() -> argparse.Namespace:
                         type=int,
                         default=20,
                         help="The window size for the smoothing.")
+    parser.add_argument("--use_first_stage_warmstarting",
+                        action="store_true",
+                        help="Recomputes the saved parquet files.")
+    parser.add_argument("--recompute_results",
+                        action="store_true",
+                        help="Recomputes the saved parquet files.")
     return parser.parse_args()
 
 
@@ -200,5 +218,7 @@ if __name__ == "__main__":
         x_axes=args.x_axes,
         metrics=args.metrics,
         smoothing=args.smoothing,
-        smoothing_window=args.smoothing_window
+        smoothing_window=args.smoothing_window,
+        use_first_stage_warmstarting=args.use_first_stage_warmstarting,
+        recompute_results=args.recompute_results,
     )
