@@ -109,13 +109,14 @@ def plot_results(results_dirs: list[Path | str],
     for run_name, results_dir in zip(run_names, results_dirs):
         parquet_file = results_dir / "tb_logs.parquet"
         if parquet_file.exists():
-            data = pd.read_parquet(parquet_file, columns=[x_axis, metric])
+            data = pd.read_parquet(parquet_file, columns=[x_axis, metric, 'warmstart_stage'])
         else:
-            data = create_res_recursive(results_dir)[[x_axis, metric]]
+            data = create_res_recursive(results_dir)[[x_axis, metric, 'warmstart_stage']]
         data.dropna(inplace=True, axis=0)
 
         if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 0:
             data = data[data['warmstart_stage'] > 0]
+        data.drop(columns=['warmstart_stage'], inplace=True)
 
         if smoothing:
             bins = int(len(data) / smoothing_window)
