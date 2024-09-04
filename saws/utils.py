@@ -7,6 +7,7 @@ from typing import Any
 
 import lightning as L
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from litgpt.config import Config
@@ -262,3 +263,12 @@ def count_trainable_parameters_chinchilla(
     if return_all:
         return total_params, embedding_params
     return embedding_params
+
+def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
+    """
+    Calculates the number of FLOPs for each step based on the 6ND formula used in
+    https://arxiv.org/pdf/2203.15556 and https://arxiv.org/pdf/2001.08361
+    """
+    tokens_per_step = info['scales']['block_size'] * info['effective_batch_size']
+    parameters = info['parameters']
+    return steps * (tokens_per_step * parameters * 6)

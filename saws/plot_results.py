@@ -1,79 +1,15 @@
 from __future__ import annotations
 
 import argparse
-from enum import Enum
 from pathlib import Path
-from typing import Any
 
-import matplotlib
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import yaml
-from jsonargparse import CLI
+
 from matplotlib import pyplot as plt
 
-from saws import TrainConfig
-from saws.config import PipelineConfig
-from saws.config.yaml_utils import path_constructor
-from tbparse import SummaryReader
-
-
-def read_logs(dir_path: Path) -> pd.DataFrame:
-    """
-    Reads the tensorboard logs and returns them as a DataFrame.
-    """
-    reader = SummaryReader(str(dir_path / "logs"), extra_columns={"wall_time"}, event_types={"scalars"})
-    df = reader.scalars
-
-    # add wall_time as logged metric
-    wall_time = df.groupby('step').agg({'wall_time': lambda x: int(np.mean(x))})
-    wall_time = wall_time - wall_time.min()
-    df = pd.pivot_table(df, values="value", columns="tag", index="step")
-    df['wall_time'] = wall_time
-    return df.reset_index()
-
-
-def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
-    """
-    Calculates the number of FLOPs for each step based on the 6ND formula used in
-    https://arxiv.org/pdf/2203.15556 and https://arxiv.org/pdf/2001.08361
-    """
-    tokens_per_step = info['scales']['block_size'] * info['effective_batch_size']
-    parameters = info['parameters']
-    return steps * (tokens_per_step * parameters * 6)
-
-
-def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.DataFrame:
-    """
-    Recursively creates the results for the given result directory.
-    """
-    parquet_file = Path(result_dir) / "tb_logs.parquet"
-    if parquet_file.exists() and not recompute_results:
-        return pd.read_parquet(parquet_file)
-
-    tb_logs = read_logs(result_dir)
-
-    yaml.SafeLoader.add_constructor('!path', path_constructor)
-    with (result_dir / "info.yaml").open(encoding="utf-8") as yaml_file:
-        info = yaml.safe_load(yaml_file)
-    tb_logs['flops'] = calculate_flops(tb_logs['step'], info)
-    tb_logs['warmstart_stage'] = 0
-
-    with (result_dir / "train_config_post_init.yaml").open(encoding="utf-8") as yaml_file:
-        config = yaml.safe_load(yaml_file)
-
-    if "warmstart_config" in config and config["warmstart_config"]["activate"]:
-        warm_tb_logs = create_res_recursive(config["warmstart_config"]["base_model_path"], recompute_results)
-        tb_logs['step'] += warm_tb_logs['step'].max()
-        tb_logs['flops'] += warm_tb_logs['flops'].max()
-        tb_logs['wall_time'] += warm_tb_logs['wall_time'].max()
-        tb_logs['warmstart_stage'] += 1
-
-        tb_logs = pd.concat([warm_tb_logs, tb_logs], ignore_index=True)
-
-    tb_logs.to_parquet(parquet_file)
-    return tb_logs
+from saws.tblog_utils import create_res_recursive
 
 
 def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, float]:
@@ -97,7 +33,7 @@ def plot_results(results_dirs: list[Path | str],
                  metric: str = "Validation Loss",
                  smoothing=True,
                  smoothing_window: int = 20,
-                 use_first_stage_warmstarting : bool = False) -> None:
+                 use_first_stage_warmstarting: bool = False) -> None:
     """
     Plots the results for the given result directories with matching run_names.
     """
@@ -145,7 +81,6 @@ def plot_all_results(
         use_first_stage_warmstarting: bool = False,
         recompute_results: bool = False
 ) -> None:
-
     """
     Plots all variations of axes and metrics for the results for the given result directories.
     The run_name at each index of run_names should match the results_dir at the same index in results_dirs.
@@ -166,6 +101,7 @@ def plot_all_results(
                 smoothing_window=smoothing_window,
                 use_first_stage_warmstarting=use_first_stage_warmstarting,
             )
+
 
 def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
