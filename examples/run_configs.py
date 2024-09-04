@@ -56,7 +56,7 @@ def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--output_dir", type=str, default="output", help="Output directory.")
-    parser.add_argument("--root_data_path", type=str, required=True, help="Directory where data is saved.")
+    parser.add_argument("--root_data_path", type=str, help="Directory where data is saved.")
     parser.add_argument("--data_config_path", type=str, required=True, help="Data configuration file.")
     parser.add_argument("--train_config_path", type=str, required=True, help="Training configuration file.")
 
