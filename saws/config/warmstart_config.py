@@ -12,7 +12,7 @@ from saws.warmstart.utils import pad_zeros_model, slice_from_base_to_target, shr
 WARMSTARTING_MAP = {
     "zeros": pad_zeros_model,
     "slice": slice_from_base_to_target,
-    "shrink_and_perturb": shrink_and_perturb,
+    "snp": shrink_and_perturb,
 }
 
 

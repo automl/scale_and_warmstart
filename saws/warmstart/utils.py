@@ -185,17 +185,20 @@ def shrink_and_perturb(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     warm_type: str = "slice",
+    # TODO: choose some relevant default values
     shrinking_factor: float = 0.5,
     perturbation_sigma: float = 1,
     **kwargs,
 ) -> torch.nn.Module:
     if warm_type == "zeros":
         target = pad_zeros_model(base, target)
-    else:
+    elif warm_type == "slice":
         target = slice_from_base_to_target(base, target)
+    else:
+        raise ValueError(f"Invalid warm_type: {warm_type}.")
     for k, v in target.state_dict().items():
         target.state_dict()[k] = (
             v * shrinking_factor +
-            torch.normal(0, perturbation_sigma, target.state_dict()[k].shape)  
+            torch.normal(0, perturbation_sigma, target.state_dict()[k].shape).to(v.device)
         )
     return target 
