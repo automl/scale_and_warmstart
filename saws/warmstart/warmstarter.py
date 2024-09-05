@@ -24,24 +24,26 @@ class Warmstarter:
             save_every_k=1,  # crucial that one of the `save_*` is set to store `model_0.pth`
         )
         # Load the base model
-        _states, _ = ckpt_manager.load_checkpoint(state=None, train_step=None)
+        _states, _ = ckpt_manager.load_checkpoint(
+            state=None,  # `None` here ensures `_states` does not overwrite the `state` values
+            train_step=None
+        )
         if self.warmstart_config.buffer_logging:
             # Training steps buffer loaded from the base model training steps
             self.warmstart_config.set_warmstart_steps_buffer(_states["train_steps"])
-        if not self.warmstart_config.restart_dataloader:
+        if self.warmstart_config.restart_dataloader:
             # Resume the dataloader, if `restart_dataloader` is False
-            self.warmstart_config.set_warmstart_data_buffer(_states["train_steps"])
+            _states["data_loader_steps"] = 0
 
         # Execute the warmstart function (a partial function)
         self.warmstart_config.warmer()(_states["model"], self.target_model)
         _states["model"] = self.target_model
 
-        _valid_state_list = ["model", "optimizer", "torch_scheduler"]
+        _valid_state_list = ["model", "optimizer", "torch_scheduler", "data_loader_steps"]
         # Removing all other elements from the states except the model (and optimizer)
         _states = {k: v for k, v in _states.items() if k in _valid_state_list}
         if not self.warmstart_config.retain_optimizer:
             # Load the states only if the optimizer is to be retained
             del _states["optimizer"]
             del _states["torch_scheduler"]
-
         return _states
