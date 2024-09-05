@@ -93,7 +93,7 @@ def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.
     with (result_dir / "info.yaml").open(encoding="utf-8") as yaml_file:
         info = yaml.safe_load(yaml_file)
     tb_logs['flops'] = calculate_flops(tb_logs['step'], info)
-    tb_logs['warmstart_stage'] = 0
+    tb_logs['warmstart_stage'] = 1
 
     with (result_dir / "train_config_post_init.yaml").open(encoding="utf-8") as yaml_file:
         config = yaml.safe_load(yaml_file)
@@ -103,7 +103,7 @@ def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.
         tb_logs['step'] += warm_tb_logs['step'].max()
         tb_logs['flops'] += warm_tb_logs['flops'].max()
         tb_logs['wall_time'] += warm_tb_logs['wall_time'].max()
-        tb_logs['warmstart_stage'] += 1
+        tb_logs['warmstart_stage'] += warm_tb_logs['wall_time'].max()
 
         tb_logs = pd.concat([warm_tb_logs, tb_logs], ignore_index=True)
 

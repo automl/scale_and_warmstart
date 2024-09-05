@@ -50,8 +50,8 @@ def plot_results(results_dirs: list[Path | str],
             data = create_res_recursive(results_dir)[[x_axis, metric, 'warmstart_stage']]
         data.dropna(inplace=True, axis=0)
 
-        if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 0:
-            data = data[data['warmstart_stage'] > 0]
+        if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 1:
+            data = data[data['warmstart_stage'] > 1]
         data.drop(columns=['warmstart_stage'], inplace=True)
 
         if smoothing:
