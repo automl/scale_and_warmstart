@@ -8,11 +8,10 @@ from saws.config.warmstart_config import WarmstartConfig
 
 class Warmstarter:
 
-    valid_state_candidates = [
+    valid_warmstart_state_candidates = [
         "model",
         "optimizer",
         "torch_scheduler",
-        "train_steps",
         "data_loader_steps",
         "train_tokens",
     ]
@@ -46,7 +45,7 @@ class Warmstarter:
         self.warmstart_config.warmer()(_states["model"], self.target_model)
         _states["model"] = self.target_model
 
-        _valid_state_list = self.valid_state_candidates
+        _valid_state_list = self.valid_warmstart_state_candidates
         # Removing all other elements from the states except the model (and optimizer)
         _states = {k: v for k, v in _states.items() if k in _valid_state_list}
         if not self.warmstart_config.retain_optimizer:
