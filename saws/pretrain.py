@@ -215,8 +215,7 @@ def init_state(
             config=train_args.warmstart_config,
             target_model=states["model"],  # NOTE: `states["model"]` is pass-by-reference in `.trigger()`
         )
-        _states = warm.trigger(states)  # NOTE: the main warmstarting statement in the init state
-
+        _states = warm.trigger()  # NOTE: the main warmstarting statement in the init state
         for k, v in _states.items():
             # copies the `model` and `data_loader_steps` from the warmstarting base model
             # to copy optimizer states, if available
@@ -299,10 +298,8 @@ def train(
         input_ids = batch[:, 0:max_seq_length].contiguous().long()
         targets = batch[:, 1 : (max_seq_length + 1)].contiguous().long()
 
+        # Setting the tensorboard logging step index
         _logging_steps = states["train_steps"]
-        # Adding the warmstart steps buffer to obtain easy visualization of continued loss curves
-        if isinstance(train_args.warmstart_config, WarmstartConfig):
-            _logging_steps += train_args.warmstart_config.warmstart_steps_buffer
 
         with fabric.no_backward_sync(module=states["model"], enabled=is_accumulating):
             logits = states["model"](input_ids)
@@ -378,7 +375,6 @@ def train(
             states["optimizer"].step()
             logger.optimizer_stats(step=states["train_steps"], optimizer=states["optimizer"])
             states["optimizer"].zero_grad()
-            states["train_tokens"] += tokens_per_step
 
             train_args.lr_scheduler.step(steps=states["train_steps"] + 1, optimizer=states["optimizer"])
             end_time = time.time()
@@ -398,6 +394,7 @@ def train(
                 f" - Current Throughput {current_throughput} - Avg Throughput {avg_throughput}"
             )
             states["train_steps"] += 1
+            states["train_tokens"] += tokens_per_step
             states["data_loader_steps"] += 1
             device_running_loss = 0
             loop_iters = 0

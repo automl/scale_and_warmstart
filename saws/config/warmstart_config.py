@@ -30,9 +30,6 @@ class WarmstartConfig:
     
     restart_dataloader: bool = True
 
-    buffer_logging: bool = False
-    warmstart_steps_buffer: int = 0
-
     def __post_init__(self):
         if self.warmstarting_args is None:
             self.warmstarting_args = {}
@@ -65,11 +62,6 @@ class WarmstartConfig:
         if isinstance(path, str):
             path = Path(path)
         self.base_model_path = path
-
-    def set_warmstart_steps_buffer(self, steps: int) -> None:
-        """Sets the number of training steps to add for warmstarting logging.
-        """
-        self.warmstart_steps_buffer = steps
 
     __dict__ = to_dict
 # end of file
