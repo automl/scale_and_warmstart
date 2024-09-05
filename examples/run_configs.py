@@ -56,6 +56,7 @@ def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--output_dir", type=str, default="output", help="Output directory.")
+    parser.add_argument("--root_data_path", type=str, help="Directory where data is saved.")
     parser.add_argument("--data_config_path", type=str, required=True, help="Data configuration file.")
     parser.add_argument("--train_config_path", type=str, required=True, help="Training configuration file.")
 
@@ -71,7 +72,7 @@ if __name__ == "__main__":
 
     # Load the data configuration
     assert Path(args.data_config_path).exists(), f"Configuration file {args.data_config_path} does not exist!"
-    data_config = prepare_data_handler_from_file(args.data_config_path, train_config)
+    data_config = prepare_data_handler_from_file(args.data_config_path, train_config, args.root_data_path)
 
     pprint(data_config)
     pprint(train_config)

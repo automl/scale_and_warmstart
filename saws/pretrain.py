@@ -19,7 +19,7 @@ from saws.config.data_config import DataHandler
 from saws.config.train_config import TrainConfig
 from saws.config.warmstart_config import WarmstartConfig
 from saws.model import GPT_Scales, file_data_share, initialize_weights
-from saws.tblog_utils import load_tb
+from saws.tblog_utils import load_tb, create_res_recursive
 from saws.checkpointer import CheckpointManager
 from saws.warmstart.warmstarter import Warmstarter
 
@@ -106,8 +106,7 @@ def main(
     fabric.barrier()
     # storing the final checkpoint always
     ckpt_manager.save_checkpoint(state=states, train_step=states["train_steps"])
-    df = load_tb(output_dir=out_dir, train_config_file_name="train_config_post_init")
-    df.to_csv(str(out_dir / "tb_logs.csv"))
+    create_res_recursive(out_dir)
 
     if train_args.save_state_path is not None:
         result_path = train_args.save_state_path / "result.yaml"
