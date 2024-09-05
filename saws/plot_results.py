@@ -51,7 +51,9 @@ def plot_results(results_dirs: list[Path | str],
         data.dropna(inplace=True, axis=0)
 
         if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 1:
+            removed_data = data[data['warmstart_stage'] == 1]
             data = data[data['warmstart_stage'] > 1]
+            data[x_axis] -= removed_data[x_axis].max()
         data.drop(columns=['warmstart_stage'], inplace=True)
 
         if smoothing:
