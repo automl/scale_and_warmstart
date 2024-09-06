@@ -145,7 +145,12 @@ def init_state(
     # accessing this attribute here so base and delta models
     # can be garbage collected before the target model is loaded
     mup_base_shape = train_args.mup_base_shape
-    states: Dict[str, Any] = {"train_tokens": 0, "train_steps": 0, "torch_scheduler": train_args.lr_scheduler.scheduler}
+    states: Dict[str, Any] = {
+        "train_tokens": 0,
+        "train_steps": 0,
+        "torch_scheduler": train_args.lr_scheduler.scheduler,
+        "data_loader_steps": 0,
+    }
     states["model"] = GPT_Scales(train_args.model_config, mup_init=mup_base_shape is not None)
 
     if mup_base_shape is not None:
@@ -209,8 +214,9 @@ def init_state(
             config=train_args.warmstart_config,
             target_model=states["model"],  # NOTE: `states["model"]` is pass-by-reference in `.trigger()`
         )
-        _states = warm.trigger(states)
+        _states = warm.trigger()  # NOTE: the main warmstarting statement in the init state
         for k, v in _states.items():
+            # copies the `model` and `data_loader_steps` from the warmstarting base model
             # to copy optimizer states, if available
             states[k] = v
 
@@ -229,6 +235,7 @@ def init_state(
         )
 
     # Load checkpoint state
+    # NOTE: if this exists, overwrites all warmstarted related changes from above, as desired
     if train_args.load_state_path is not None:
         # load the state here
         _, _ = ckpt_manager.load_checkpoint(states)
@@ -264,19 +271,15 @@ def train(
     fabric.barrier()
 
     #######################################################
-    # Step + Tokens calculator + Dataloader state setting #
-    #######################################################
     # calculating steps elapsed for both warmstart and current model's training resume
-    _steps_elapsed = (
-        states["train_steps"]  # steps elapsed in the current training
-        + train_args.warmstart_config.warmstart_data_buffer  # steps resumed from base model
-        # NOTE: Assuming that batch and context size of the base model is the same as current run
-    )
-    # TODO: edit train tokens seen based on a flag
-    # states["train_tokens"] += _steps_elapsed * tokens_per_step
-    # accounting for steps gone in the previous training
+    if train_args.warmstart_config.is_active() and not train_args.warmstart_config.restart_dataloader:
+        data_loader_steps_elapsed = states["data_loader_steps"]
+    else:
+        data_loader_steps_elapsed = states["train_steps"]
+
     for i, _ in enumerate(train_iterator):
-        if i == _steps_elapsed:
+        # setting the dataloader state
+        if i == data_loader_steps_elapsed:
             break
     #######################################################
 
@@ -294,10 +297,8 @@ def train(
         input_ids = batch[:, 0:max_seq_length].contiguous().long()
         targets = batch[:, 1 : (max_seq_length + 1)].contiguous().long()
 
+        # Setting the tensorboard logging step index
         _logging_steps = states["train_steps"]
-        # Adding the warmstart steps buffer to obtain easy visualization of continued loss curves
-        if isinstance(train_args.warmstart_config, WarmstartConfig):
-            _logging_steps += train_args.warmstart_config.warmstart_steps_buffer
 
         with fabric.no_backward_sync(module=states["model"], enabled=is_accumulating):
             logits = states["model"](input_ids)
@@ -373,7 +374,6 @@ def train(
             states["optimizer"].step()
             logger.optimizer_stats(step=states["train_steps"], optimizer=states["optimizer"])
             states["optimizer"].zero_grad()
-            states["train_tokens"] += tokens_per_step
 
             train_args.lr_scheduler.step(steps=states["train_steps"] + 1, optimizer=states["optimizer"])
             end_time = time.time()
@@ -393,6 +393,8 @@ def train(
                 f" - Current Throughput {current_throughput} - Avg Throughput {avg_throughput}"
             )
             states["train_steps"] += 1
+            states["train_tokens"] += tokens_per_step
+            states["data_loader_steps"] += 1
             device_running_loss = 0
             loop_iters = 0
             if last_step is True:
