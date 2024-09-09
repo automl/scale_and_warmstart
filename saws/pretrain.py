@@ -3,6 +3,7 @@ started."""
 
 from __future__ import annotations
 
+from itertools import islice
 import time
 from pathlib import Path
 from typing import Any, Dict
@@ -254,12 +255,13 @@ def train(
 ) -> dict[str, int | list[float] | None]:
     max_seq_length = train_args.block_size
     logger = train_args.logging_args
-    tokens_per_step = train_args.block_size * effective_batch_size
+    tokens_per_minibatch_step = train_args.block_size * effective_batch_size
     accumulation_iters = train_args.accumulation_iters
 
-    result: dict[str, int | list[float] | None] = {"train_steps": 0, "val_loss": None, "train_loss": None}
-    # Let's use cycleiterator to do max tokens...
-    train_iterator = CycleIterator(train_dataloader)
+    result: dict[str, int | list[float] | None] = {
+        "train_steps": 0,
+        "val_loss": None,
+        "train_loss": None}
 
     loop_iters = 0
     device_running_loss = 0
@@ -270,17 +272,14 @@ def train(
     # wait for all processes
     fabric.barrier()
 
+    # Let's use cycleiterator to do max tokens...
+    train_iterator = CycleIterator(train_dataloader)
     #######################################################
-    # calculating steps elapsed for both warmstart and current model's training resume
-    if train_args.warmstart_config.is_active() and not train_args.warmstart_config.restart_dataloader:
-        data_loader_steps_elapsed = states["data_loader_steps"]
-    else:
-        data_loader_steps_elapsed = states["train_steps"]
-
-    for i, _ in enumerate(train_iterator):
-        # setting the dataloader state
-        if i == data_loader_steps_elapsed:
-            break
+    data_loader_steps_elapsed = states["data_loader_steps"]
+    start = time.time()
+    for _ in islice(train_iterator, 0, data_loader_steps_elapsed):
+        pass
+    print(f"\n\nTime taken to resume (if applicable) the dataloader: {time.time() - start}\n\n")
     #######################################################
 
     # main training loop
@@ -350,6 +349,9 @@ def train(
             fabric.backward(loss / accumulation_iters)
             device_running_loss += loss.item() / accumulation_iters
 
+            # important to consider the dataloader step at the micro-batch level
+            states["data_loader_steps"] += 1
+
         if accumulation_iters > 1 or fabric.world_size > 1:
             print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
 
@@ -379,11 +381,11 @@ def train(
             end_time = time.time()
 
             total_batch_time = fabric.all_reduce(torch.tensor(end_time - start_time), reduce_op="mean")
-            current_throughput = tokens_per_step / total_batch_time
+            current_throughput = tokens_per_minibatch_step / total_batch_time
 
             cumulative_time += total_batch_time
             avg_batch_time = cumulative_time / (states["train_steps"] + 1)
-            avg_throughput = tokens_per_step / avg_batch_time
+            avg_throughput = tokens_per_minibatch_step / avg_batch_time
             # get the mean loss from all devices
             loss = fabric.all_reduce(torch.tensor(device_running_loss), reduce_op="mean")
             result["train_loss"] = loss.item()
@@ -392,9 +394,8 @@ def train(
                 f"Train Step {states['train_steps']} - Tokens {states['train_tokens']} - Total Loss {loss.item()}"
                 f" - Current Throughput {current_throughput} - Avg Throughput {avg_throughput}"
             )
+            states["train_tokens"] += tokens_per_minibatch_step
             states["train_steps"] += 1
-            states["train_tokens"] += tokens_per_step
-            states["data_loader_steps"] += 1
             device_running_loss = 0
             loop_iters = 0
             if last_step is True:
