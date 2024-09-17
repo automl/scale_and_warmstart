@@ -91,62 +91,78 @@ def initialize_weights(
     model: GPT_Scales,
     mup_base_scales: dict[str, int] | int | None = None,
     init_type: Literal["plain", "scaled", "GPT-NeoX", "DeepSeek"] | None = None,
-) -> None:
-    def init_weights(
+) -> float:
+    """Initialize weights of the model.
+
+    Args:
+        fabric (L.Fabric): Fabric object.
+        model (GPT_Scales): Model to be initialized.
+        mup_base_scales (dict[str, int] | int | None, optional): Base scales for muP initialization. Defaults to None.
+        init_type (Literal["plain", "scaled", "GPT-NeoX", "DeepSeek"] | None, optional): Initialization type. Defaults to None.
+
+    Returns:
+        float: Standard deviation of the initialized weights.
+    """
+
+    def init_module_weights(
         module: nn.Module,
         std: float,
         mup_init: bool,
     ) -> None:
-        if mup_init:
-            mup.normal_(module.weight, mean=0.0, std=std)
-        else:
-            nn.init.normal_(module.weight, mean=0.0, std=std)
+        """Initialize weights of a module."""
+        init_funct = mup.normal_ if mup_init else nn.init.normal_
+        init_funct(module.weight, mean=0.0, std=std)
         if getattr(module, "bias", None) is not None:
             nn.init.zeros_(module.bias)
 
-    if init_type == "plain" or init_type == "scaled" or init_type == "GPT-NeoX":
-        # "scaled" and "plain" Weight initialization (https://arxiv.org/abs/2312.16903).
-        if isinstance(mup_base_scales, int):
-            d_model = mup_base_scales
-        elif isinstance(mup_base_scales, dict):
-            d_model = mup_base_scales["d_model"]
-        else:
-            d_model = model.config.n_embd
-        sigma = math.sqrt(2.0 / (5 * d_model))
+    # Determine the model dimension based on the base scales
+    d_model = (mup_base_scales if isinstance(mup_base_scales, int) 
+                else mup_base_scales.get("d_model", model.config.n_embd) if isinstance(mup_base_scales, dict)
+                else model.config.n_embd)
 
-        for mod in model.modules():
-            if isinstance(mod, (nn.Embedding, nn.Linear)):
-                mod.reset_parameters = partial(init_weights, mod, std=sigma, mup_init=mup_base_scales is not None)
+    if init_type in {"plain", "scaled", "GPT-NeoX"}:
+        fabric.print(f"Using {init_type} weight initialization.")
+        # "plain" weight initialization (https://arxiv.org/abs/2312.16903).
+        std = math.sqrt(2.0 / (5 * d_model))
+    elif init_type == "DeepSeek":
+        fabric.print("Using DeepSeek weight initialization.")
+        std = 0.006  # TODO: mention source
+    else:
+        fabric.print("Using standard parametrization.")
+        std = 1.0 / math.sqrt(d_model)  # TODO: mention source
 
-        # need a separate loop because `mod.proj` below is a `nn.Linear` too
+    # Initialize the Embedding and Linear modules
+    # (for the "plain" and "DeepSeek" initialization that's it)
+    for module in model.modules():
+        if isinstance(module, (nn.Embedding, nn.Linear)):
+            module.reset_parameters = partial(init_module_weights, module, std=std, mup_init=mup_base_scales is not None)
+    
+    # Adjust initialization for scaled model types
+    if init_type in {"scaled", "GPT-NeoX"}:
         if init_type == "scaled":
-            for mod in model.modules():
-                if isinstance(mod, (LLaMAMLP, CausalSelfAttention_Scales, GptNeoxMLP)):
-                    mod.proj.reset_parameters = partial(
-                        init_weights,
-                        mod.proj,
-                        std=(sigma / math.sqrt(model.config.n_layer * 2)),
-                        mup_init=mup_base_scales is not None,
-                    )
+            # "scaled" weight initialization (https://arxiv.org/abs/2312.16903).
+            std = std / math.sqrt(model.config.n_layer * 2)
         elif init_type == "GPT-NeoX":
             # GPT-NeoX-20B weight initialization (https://arxiv.org/abs/2204.06745).
-            for mod in model.modules():
-                if isinstance(mod, (LLaMAMLP, CausalSelfAttention_Scales, GptNeoxMLP)):
-                    mod.proj.reset_parameters = partial(
-                        init_weights,
-                        mod.proj,
-                        std=(1 / math.sqrt(d_model) / model.config.n_layer),
-                        mup_init=mup_base_scales is not None,
-                    )
-    elif init_type == "DeepSeek":
-        for mod in model.modules():
-            if isinstance(mod, (nn.Embedding, nn.Linear)):
-                sigma = 0.006  # TODO: mention source
-                mod.reset_parameters = partial(init_weights, mod, std=sigma, mup_init=False)
-    else:
-        fabric.print("Using standard parametrization")
+            std = 1 / math.sqrt(d_model) / model.config.n_layer
+
+        def scaled_init(
+            model: GPT_Scales,
+            std: float,
+            mup_init: bool,
+            init_module_weights: callable,
+        ) -> None:
+            """Adjust standard deviation for LLaMAMLP, CausalSelfAttention_Scales, and GptNeoxMLP modules."""
+            for module in model.modules():
+                if isinstance(module, (LLaMAMLP, CausalSelfAttention_Scales, GptNeoxMLP)):
+                    module.proj.reset_parameters = partial(init_module_weights, module.proj, std=std, mup_init=mup_init)
+
+        # Adjust initialization for scaled model types
+        scaled_init(model=model, std=std, mup_init=mup_base_scales is not None, init_module_weights=init_module_weights)
 
     if not isinstance(fabric.strategy, FSDPStrategy):
         reset_parameters(model)
     else:
         warn(f"Cannot initialize network with current strategy {fabric.strategy}, using standard parametrization")
+
+    return std

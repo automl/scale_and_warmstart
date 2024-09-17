@@ -185,9 +185,9 @@ def shrink_and_perturb(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     warm_type: str = "slice",
-    # TODO: choose some relevant default values
-    shrinking_factor: float = 0.5,
-    perturbation_sigma: float = 1,
+    # Default values from (https://arxiv.org/abs/2206.10011) and (https://arxiv.org/abs/2307.15621)
+    shrinking_factor: float = 0.4,
+    perturbation_sigma: float = 0.1,
     **kwargs,
 ) -> torch.nn.Module:
     if warm_type == "zeros":

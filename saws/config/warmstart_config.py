@@ -23,7 +23,7 @@ class WarmstartConfig:
     activate: bool = False
     base_model_path: str | None = None
 
-    warmstart_type: Literal["zeros", "slice"] = "zeros"
+    warmstart_type: Literal["zeros", "slice", "snp"] = "zeros"
     warmstarting_args: dict[str, Any] | None = None
     
     retain_optimizer: bool = False
