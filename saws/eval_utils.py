@@ -16,7 +16,6 @@ from lm_eval.api.model import TemplateLM
 from lm_eval.utils import get_rolling_token_windows, make_disjoint_window, make_table
 
 from saws.config.ConfigWrapper import ConfigWrapper
-from saws.utils import load_checkpoint
 
 
 def convert_and_evaluate(
@@ -71,6 +70,7 @@ def convert_and_evaluate(
     out_dir.mkdir(exist_ok=True, parents=True)
     save_filepath = out_dir / Path("results.json")
 
+    # TODO: fix `load_checkpoint` to work with CheckpointManager
     state, _ = load_checkpoint(fabric, state=None, checkpoint_dir=checkpoint_dir)
     model = GPT(ConfigWrapper.from_path(checkpoint_dir / "model_config.yaml").config)
     model.load_state_dict(state_dict=state["model"])
