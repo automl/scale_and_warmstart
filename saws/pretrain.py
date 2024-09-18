@@ -23,6 +23,7 @@ from saws.model import GPT_Scales, file_data_share, initialize_weights
 from saws.tblog_utils import load_tb, create_res_recursive
 from saws.checkpointer import CheckpointManager
 from saws.warmstart.warmstarter import Warmstarter
+from saws.utils import get_effective_batch_size, get_total_data_loader_steps
 
 
 def main(
@@ -49,7 +50,11 @@ def main(
 
     assert train_args.accumulation_iters > 0, "`accumulation_iters` should be a positive integer"
 
-    effective_batch_size = int(device_count * train_args.accumulation_iters * train_args.micro_batch_size)
+    effective_batch_size = get_effective_batch_size(
+        device_count,
+        train_args.accumulation_iters,
+        train_args.micro_batch_size,
+    )
     fabric.print(f"Effective batch size for this setup is {effective_batch_size}")
 
     micro_batch_size = train_args.micro_batch_size
@@ -150,7 +155,6 @@ def init_state(
         "train_tokens": 0,
         "train_steps": 0,
         "torch_scheduler": train_args.lr_scheduler.scheduler,
-        "data_loader_steps": 0,
     }
     states["model"] = GPT_Scales(train_args.model_config, mup_init=mup_base_shape is not None)
 
@@ -263,7 +267,8 @@ def train(
     result: dict[str, int | list[float] | None] = {
         "train_steps": 0,
         "val_loss": None,
-        "train_loss": None}
+        "train_loss": None
+    }
 
     loop_iters = 0
     device_running_loss = 0
@@ -277,7 +282,13 @@ def train(
     # Let's use cycleiterator to do max tokens...
     train_iterator = CycleIterator(train_dataloader)
     #######################################################
-    data_loader_steps_elapsed = states["data_loader_steps"]
+    data_loader_steps_elapsed = get_total_data_loader_steps(
+        states["train_tokens"],  # crucial variable set from past checkpoints, optionally
+        train_args.block_size,
+        train_args.devices,
+        train_args.accumulation_iters,
+        train_args.micro_batch_size,
+    )
     start = time.time()
     for _ in islice(train_iterator, 0, data_loader_steps_elapsed):
         pass
@@ -351,9 +362,6 @@ def train(
             fabric.backward(loss / accumulation_iters)
             device_running_loss += loss.item() / accumulation_iters
 
-            # important to consider the dataloader step at the micro-batch level
-            states["data_loader_steps"] += 1
-
         if accumulation_iters > 1 or fabric.world_size > 1:
             print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
 
@@ -396,8 +404,10 @@ def train(
                 f"Train Step {states['train_steps']} - Tokens {states['train_tokens']} - Total Loss {loss.item()}"
                 f" - Current Throughput {current_throughput} - Avg Throughput {avg_throughput}"
             )
-            states["train_tokens"] += tokens_per_minibatch_step
             states["train_steps"] += 1
+            # adds all the tokens processed in the current step from the effective batch size
+            states["train_tokens"] += tokens_per_minibatch_step
+            
             device_running_loss = 0
             loop_iters = 0
             if last_step is True:

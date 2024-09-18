@@ -36,9 +36,10 @@ class Warmstarter:
             state=None,  # `None` here ensures `_states` does not overwrite the `state` values
             train_step=None
         )
+        # if `restart_dataloader` is True, the train tokens seen would correspond to the value 
+        # loaded from the base model checkpoint
         if self.warmstart_config.restart_dataloader:
             # Resume the dataloader, if `restart_dataloader` is False
-            _states["data_loader_steps"] = 0
             _states["train_tokens"] = 0
 
         # Execute the warmstart function (a partial function)
