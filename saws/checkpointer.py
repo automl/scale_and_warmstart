@@ -106,6 +106,15 @@ class CheckpointManager:
         else:
             return None
 
+    def _get_last_k_checkpoints(self, k: int = 1) -> Path | list[Path] | None:
+        assert isinstance(k, int) and k >= 1, "k must be an integer greater than equal 1."
+        if k == 1:
+            return self._get_last_checkpoint()
+        checkpoints = self._list_available_checkpoints()
+        if len(checkpoints):
+            return [checkpoints[_i] for _i in sorted(checkpoints.keys())[-k:]]
+        return None
+
     def get_checkpoint_name(self, step: int | None = None) -> str:
         if step is not None and (
             self.save_every_k is not None or \

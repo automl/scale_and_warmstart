@@ -232,6 +232,7 @@ def count_trainable_parameters_chinchilla(
         return total_params, embedding_params
     return embedding_params
 
+
 def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
     """
     Calculates the number of FLOPs for each step based on the 6ND formula used in
