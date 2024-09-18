@@ -6,13 +6,23 @@ from pathlib import Path
 from typing import Any, Literal
 import yaml
 
-from saws.warmstart.utils import pad_zeros_model, slice_from_base_to_target, shrink_and_perturb
-
+from saws.warmstart.utils import (
+    pad_zeros_model, 
+    slice_from_base_to_target, 
+    shrink_and_perturb,
+)
 
 WARMSTARTING_MAP = {
     "zeros": pad_zeros_model,
+    "zeros_with_mup": partial(pad_zeros_model, mup_init=True),
     "slice": slice_from_base_to_target,
+    "slice_with_mup": partial(slice_from_base_to_target, mup_init=True),
     "snp": shrink_and_perturb,
+    "snp_zeros": partial(shrink_and_perturb, warm_type="zeros"),
+    "snp_zeros_with_mup": partial(shrink_and_perturb, warm_type="zeros", perturbation_sigma=1.0, mup_init=True),
+    "snp_slice": partial(shrink_and_perturb, warm_type="slice"),
+    "snp_slice_with_mup": partial(shrink_and_perturb, warm_type="slice", perturbation_sigma=1.0, mup_init=True),
+    "snp_with_mup": partial(shrink_and_perturb, perturbation_sigma=1.0, mup_init=True),
 }
 
 
@@ -23,7 +33,7 @@ class WarmstartConfig:
     activate: bool = False
     base_model_path: str | None = None
 
-    warmstart_type: Literal["zeros", "slice", "snp"] = "zeros"
+    warmstart_type: Literal[WARMSTARTING_MAP.keys()] = "zeros"
     warmstarting_args: dict[str, Any] | None = None
     
     retain_optimizer: bool = False
