@@ -259,18 +259,23 @@ class TrainConfig(BaseConfig):
     """Number of steps after which to save the state.
     Saves the state with the step appended to the filename as f"{base_name}_{step}.pth"
     """
-    save_top_k: int | None = None
+    save_total_k: int | None = None
+    """Total number of checkpoints to save.
+    Saves the total k checkpoints based on the total number of steps.
+    NOTE: Overrides `save_every_k` and `update_every_k` if set.
+    """
+    save_top_k: int | None = None  # TODO: Implement this
     """Number of top checkpoints to save.
     Saves the top k checkpoints based on the best pretraining loss seen.
     """
-    save_last_k: int | None = None
+    save_last_k: int | None = None  # TODO: Implement this
     """Saves the last k checkpoints.
     Saves the last k checkpoints based on the last k steps saved as f"{base_name}_{step}.pth".
     """
-    save_weights_only: bool = False
+    save_weights_only: bool = False  # TODO: Implement this
     """Saves only the weights of the model.
     """
-    save_step_list: list[int] | None = None
+    save_step_list: list[int] | None = None  # TODO: Implement this
     """Save the state at specific steps.
     For example: [100, 200, 300] will save files as 
     f"{base_name}_100.pth", f"{base_name}_200.pth", f"{base_name}_300.pth", etc.
@@ -347,6 +352,12 @@ class TrainConfig(BaseConfig):
             devices=self.devices,
             deepseek_hparams=self.deepseek_hparams,
         )
+
+        # Adjust checkpoint setting
+        if self.save_total_k is not None:
+            # override the save_every_k and update_every_k
+            self.save_every_k = int(self.train_steps // self.save_total_k)
+            self.update_every_k = None
 
         if self.max_lr is None:
             raise ValueError("`max_lr` should not be `None`")

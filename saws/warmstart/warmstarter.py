@@ -12,7 +12,6 @@ class Warmstarter:
         "model",
         "optimizer",
         "torch_scheduler",
-        "data_loader_steps",
         "train_tokens",
     ]
 
