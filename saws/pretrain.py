@@ -215,8 +215,6 @@ def init_state(
     )
     # Inject warmstarting
     if train_args.warmstart_config.is_active():
-        if "use_init_std_as_perturb" in train_args.warmstart_config.warmstarting_args and train_args.warmstart_config.warmstarting_args["use_init_std_as_perturb"]:
-            train_args.warmstart_config.warmstarting_args["perturbation_sigma"] = init_std
         warm = Warmstarter(
             config=train_args.warmstart_config,
             target_model=states["model"],  # NOTE: `states["model"]` is pass-by-reference in `.trigger()`

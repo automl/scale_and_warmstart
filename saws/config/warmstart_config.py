@@ -6,15 +6,51 @@ from pathlib import Path
 from typing import Any, Literal
 import yaml
 
-from saws.warmstart.utils import pad_zeros_model, slice_from_base_to_target, shrink_and_perturb
-
+from saws.warmstart.utils import (
+    pad_zeros_model, 
+    slice_from_base_to_target, 
+    shrink_and_perturb,
+)
 
 WARMSTARTING_MAP = {
+    # Adds 0 to the extra dimensions in the target model.
     "zeros": pad_zeros_model,
-    "slice": slice_from_base_to_target,
-    "snp": shrink_and_perturb,
-}
+    # Retains muP initialization for the extra dimensions in the target model.
+    "zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        shrinking_factor=1,
+        mup_init=True
+    ),
+    # Zero padding, shrinking with SnP-defaults and muP initialization as perturbation.
+    "snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True
+    ),
 
+    # Samples rows-columns with replacement from the base model to the target model.
+    "slice": slice_from_base_to_target,
+    # Samples rows-columns from the base model and perturbs the target model with muP initialization.
+    "slice_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        shrinking_factor=1,
+        mup_init=True
+    ),
+    # Samples rows-columns, shrinking with SnP-defaults and muP initialization as perturbation.
+    "snp_slice_with_mup":  partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=True
+    ),
+    
+    # Zero padding and then Shrink-and-perturb from SnP-defaults.
+    "snp_zeros": partial(shrink_and_perturb, warm_type="zeros", mup_init=False),
+    # Slice padding and then Shrink-and-perturb from SnP-defaults.
+    "snp_slice": partial(shrink_and_perturb, warm_type="slice", mup_init=False),
+}
+WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 
 @dataclass
 class WarmstartConfig:
@@ -23,7 +59,7 @@ class WarmstartConfig:
     activate: bool = False
     base_model_path: str | None = None
 
-    warmstart_type: Literal["zeros", "slice", "snp"] = "zeros"
+    warmstart_type: Literal[WARMSTARTING_MAP.keys()] = "zeros"
     warmstarting_args: dict[str, Any] | None = None
     
     retain_optimizer: bool = False
