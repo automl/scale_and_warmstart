@@ -89,7 +89,7 @@ def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Ten
 def pad_zeros_model(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
-    mup_init: bool = False,
+    retain_type: bool = True,
     **kwargs,
 ) -> torch.nn.Module | dict:
     """ Pads the base model with zeros to match the shape of the target model.
@@ -98,9 +98,10 @@ def pad_zeros_model(
         base: The base model.
         target: The target model.
         mup_init: Whether to use μP initialization instead of zeros.
+        retain_type: Whether to retain the type of the target model.
 
     Returns:
-        The padded base model.
+        The padded target model.
     """
     if isinstance(base, torch.nn.Module):
         base = base.state_dict()
@@ -108,26 +109,19 @@ def pad_zeros_model(
     if isinstance(target, torch.nn.Module):
         _target = target.state_dict()
 
-    # assert sorted(base.keys()) == sorted(target.keys()), \
-    #     "The keys of the base and target models must match."
     _check_warmstart_dicts(base, _target)
 
     for k in _target.keys():
         # Pad the base tensor with zeros to match the target tensor shape
-        padded_base_tensor = _pad_tensors_to_zeros(base[k], _target[k])
+        _target[k] = _pad_tensors_to_zeros(base[k], _target[k])
 
-        if mup_init:
-            # Sum the padded base tensor with the target tensor (initialized with μP)
-            _target[k] = padded_base_tensor + _target[k]
+    if retain_type:
+        if isinstance(target, torch.nn.Module):
+            target.load_state_dict(_target)
         else:
-            # Use the padded base tensor as is
-            _target[k] = padded_base_tensor
-
-    if isinstance(target, torch.nn.Module):
-        target.load_state_dict(_target)
+            target = _target
     else:
-        target = _target
-    return target
+        return _target
 
 
 def _sample_and_fill(
@@ -183,9 +177,9 @@ def _sample_and_fill(
 def slice_from_base_to_target(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
-    mup_init: bool = False,
+    retain_type: bool = True,
     **kwargs,
-) -> torch.nn.Module:
+) -> torch.nn.Module | dict:
     if isinstance(base, torch.nn.Module):
         base = base.state_dict()
     if isinstance(target, torch.nn.Module):
@@ -197,62 +191,82 @@ def slice_from_base_to_target(
 
     for k in target_state_dict.keys():
         # Pad zeros first
-        padded_base_tensor = _pad_tensors_to_zeros(base[k], target_state_dict[k])
-
-        if mup_init:
-            # Sum the padded base tensor with the target tensor (initialized with μP)
-            padded_base_tensor = padded_base_tensor + target_state_dict[k]
-
+        target_state_dict[k] = _pad_tensors_to_zeros(base[k], target_state_dict[k])
         # Sample and fill
-        target_state_dict[k] = _sample_and_fill(base[k], padded_base_tensor)
+        target_state_dict[k] = _sample_and_fill(base[k], target_state_dict[k])
 
-    if isinstance(target, torch.nn.Module):
-        target.load_state_dict(target_state_dict)
+    if retain_type:
+        if isinstance(target, torch.nn.Module):
+            target.load_state_dict(target_state_dict)
+        else:
+            target = target_state_dict
     else:
-        target = target_state_dict
-    return target
+        return target_state_dict
 
 
 def shrink_and_perturb(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     warm_type: str = "slice",
-    # Default values from the official PyTorch implementation of SNP
-    # (https://github.com/JordanAsh/warm_start), which are also used in the
-    # (https://arxiv.org/abs/2206.10011) and (https://arxiv.org/abs/2307.15621)
     shrinking_factor: float = 0.4,
     perturbation_sigma: float = 0.1,
     mup_init: bool = False,
+    retain_type: bool = True,
     **kwargs,
-) -> torch.nn.Module:
+) -> torch.nn.Module | dict:
+    """Shrinks the target model and perturbs it.
+
+    By default, the function applies the shrink-and-perturb (SnP) method.
+    The `base` model is applied first as per the `warm_type` selected.
+    Subsequently, given the `shrinking_factor`, the target model is scaled, and given the
+    `perturbation_sigma`, the scaled weights are perturbed.
+    The defaults of `shrinking_factor=0.4` and `perturbation_sigma=0.1` are set as per the default 
+    values from the official PyTorch implementation of SNP: https://github.com/JordanAsh/warm_start
+    Also used in the papers: https://arxiv.org/abs/2206.10011 and https://arxiv.org/abs/2307.15621
+
+    Args:
+        base (torch.nn.Module | dict): The base model or state_dict.
+        target (torch.nn.Module | dict): The target model or state_dict.
+        warm_type (str): The warmstarting type to apply to the target model.
+        shrinking_factor (float): The factor to shrink the target model by.
+        perturbation_sigma (float): The standard deviation of the perturbation.
+        mup_init (bool): Whether to use μP initialization instead of zeros.
+        retain_type (bool): Whether to retain the type of the target model.
+    
+    Returns:
+        torch.nn.Module | dict: The warmstarted target model.
+    """
     if warm_type == "zeros":
-        target = pad_zeros_model(base, target)
+        _target = pad_zeros_model(base, target, retain_type=False)
     elif warm_type == "slice":
-        target = slice_from_base_to_target(base, target)
+        _target = slice_from_base_to_target(base, target, retain_type=False)
     else:
         raise ValueError(f"Invalid warm_type: {warm_type}.")
 
-    if isinstance(target, torch.nn.Module):
-        target_state_dict = target.state_dict()
+    if isinstance(_target, torch.nn.Module):
+        target_state_dict = _target.state_dict()
     else:
-        target_state_dict = target
+        target_state_dict = _target
 
     for k, v in target_state_dict.items():
         v_shrunk = v * shrinking_factor
 
         if mup_init:
-            # Use the μP-initialized weights as the perturbation
-            perturbation = v * perturbation_sigma
+            # Use the μP-initialized weights as the perturbation, assuming the `target` is from μP
+            perturbation = (
+                target.state_dict()[k].to(v.device)
+                if isinstance(target, torch.nn.Module)
+                else target[k].to(v.device)
+            )
         else:
             perturbation = torch.normal(0, perturbation_sigma, v.shape).to(v.device)
 
-        target.state_dict()[k] = v_shrunk + perturbation
+        target_state_dict[k] = v_shrunk + perturbation
 
-    if isinstance(target, torch.nn.Module):
-        target.load_state_dict(target_state_dict)
+    if retain_type:
+        if isinstance(target, torch.nn.Module):
+            target.load_state_dict(target_state_dict)
+        else:
+            target = target_state_dict
     else:
-        target = target_state_dict
-
-    return target 
-
-
+        return target_state_dict
