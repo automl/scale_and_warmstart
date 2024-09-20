@@ -152,13 +152,15 @@ class CheckpointManager:
             checkpoint_name = self._get_last_checkpoint()
         else:
             # if train_step is provided, load the checkpoint with the corresponding step, if present
-            _checkpoints = [
-                ckpt for ckpt in self._list_available_checkpoints() if train_step in ckpt
-            ]
-            checkpoint_name = _checkpoints[0] if _checkpoints else None
+            available_checkpoints = self._list_available_checkpoints()
+            checkpoint_name = available_checkpoints.get(train_step, None)
+            # _checkpoints = [
+            #     ckpt for ckpt in self._list_available_checkpoints() if train_step in ckpt
+            # ]
+            # checkpoint_name = _checkpoints[0] if _checkpoints else None
         if checkpoint_name is None:
             raise FileNotFoundError(f"No checkpoint found in {self.load_dir}")
-        self.fabric.print(f"Loading state from {str(self.load_dir)}")
+        self.fabric.print(f"Loading state from {str(self.load_dir)} with {checkpoint_name}")
         # This will load all torch related artifacts with their state dictionary,
         remainder = self.fabric.load(path=Path(self.load_dir / checkpoint_name), state=state)
         # TODO: Load random states

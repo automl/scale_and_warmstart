@@ -33,7 +33,7 @@ class Warmstarter:
         # Load the base model
         _states, _ = ckpt_manager.load_checkpoint(
             state=None,  # `None` here ensures `_states` does not overwrite the `state` values
-            train_step=None
+            train_step=self.warmstart_config.warmstarting_args.get("base_model_step", None),
         )
         # if `restart_dataloader` is True, the train tokens seen would correspond to the value 
         # loaded from the base model checkpoint
