@@ -9,10 +9,9 @@ import seaborn as sns
 
 from matplotlib import pyplot as plt
 
-from saws.plot_styles import PlotStyler
 from saws.tblog_utils import create_res_recursive
 
-
+MARKERS = ['o', 's', 'D', '^', 'v', 'P', 'X', 'p', 'h', 'd', 'H', '*', '8', '>', '<', '1', '2', '3', '4', 'x', '|', '_']
 def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, float]:
     """
     Uses an adjusted interquartile range (IQR) rule to remove outliers from the y-axis.
@@ -30,22 +29,22 @@ def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, flo
 def plot_results(results_dirs: list[Path | str],
                  run_names: list[str],
                  output_dir: Path | str,
+                 styles: list[dict],
                  x_axis: str = "flops",
                  metric: str = "Validation Loss",
                  smoothing=True,
                  smoothing_window: int = 20,
                  use_first_stage_warmstarting: bool = False,
-                 style: str | None = None) -> None:
+                 ) -> None:
     """
     Plots the results for the given result directories with matching run_names.
     """
     results_dirs = [Path(results_dir) for results_dir in results_dirs]
     output_dir = Path(output_dir)
     fig, ax = plt.subplots()
-    styler = PlotStyler(style)
-    y_values = np.array([]) # used to determine y-axis limits
+    y_values = np.array([])  # used to determine y-axis limits
 
-    for run_name, results_dir in zip(run_names, results_dirs):
+    for run_name, results_dir, style in zip(run_names, results_dirs, styles):
         parquet_file = results_dir / "tb_logs.parquet"
         if parquet_file.exists():
             data = pd.read_parquet(parquet_file, columns=[x_axis, metric, 'warmstart_stage'])
@@ -66,7 +65,8 @@ def plot_results(results_dirs: list[Path | str],
 
         markevery = np.linspace(0, len(data) - 1, num=20, dtype=int)
 
-        sns.lineplot(data=data, x=x_axis, y=metric, ax=ax, label=run_name, **styler.get_style_args(run_name), markevery=markevery)
+        sns.lineplot(data=data, x=x_axis, y=metric, ax=ax, label=run_name, **style,
+                     markevery=markevery)
         y_values = np.concatenate([y_values, data[metric].values])
     ax.set_xlabel(x_axis)
     ax.set_ylabel(f"{metric} smoothed" if smoothing else metric)
@@ -88,7 +88,9 @@ def plot_all_results(
         smoothing_window: int = 20,
         use_first_stage_warmstarting: bool = False,
         recompute_results: bool = False,
-        style: str | None = None
+        colors: list[str] | None = None,
+        markers: list[str] | None = None,
+        linestyle: list[str] | None = None,
 ) -> None:
     """
     Plots all variations of axes and metrics for the results for the given result directories.
@@ -98,18 +100,36 @@ def plot_all_results(
         for result_dir in results_dirs:
             create_res_recursive(result_dir, recompute_results=recompute_results)
 
+    styles = []
+    for i in range(len(run_names)):
+        style = {}
+        if colors is not None:
+            style["color"] = colors[i]
+        else:
+            style["color"] = sns.color_palette("deep")[i]
+        if markers is not None:
+            style["marker"] = markers[i]
+            style["markersize"] = 6
+            style["markerfacecolor"] = 'white'
+            style["markeredgewidth"] = 1.5
+            style["markeredgecolor"] = style["color"]
+        if linestyle is not None:
+            style["linestyle"] = linestyle[i]
+        styles.append(style)
+
     for metric in metrics:
         for x_axis in x_axes:
             plot_results(
                 results_dirs,
                 run_names,
                 output_dir,
+                styles,
                 x_axis=x_axis,
                 metric=metric,
                 smoothing=smoothing,
                 smoothing_window=smoothing_window,
                 use_first_stage_warmstarting=use_first_stage_warmstarting,
-                style = style
+
             )
 
 
@@ -124,6 +144,21 @@ def get_args() -> argparse.Namespace:
                         required=True,
                         nargs='+',
                         help="Provide a list of names for each run. The order should match the results_dirs.")
+    parser.add_argument("--colors",
+                        type=str,
+                        nargs='+',
+                        default=None,
+                        help="Provide a list of colors for each run. The order should match the results_dirs.")
+    parser.add_argument("--markers",
+                       type=str,
+                       nargs='+',
+                       default=None,
+                       help="Provide a list of markers for each run. The order should match the results_dirs.")
+    parser.add_argument("--linestyle",
+                        type=str,
+                        nargs='+',
+                        default=None,
+                        help="Provide a list of markers for each run. The order should match the results_dirs.")
     parser.add_argument("--output_dir",
                         type=str,
                         required=True,
@@ -153,11 +188,18 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--recompute_results",
                         action="store_true",
                         help="Recomputes the saved parquet files.")
-    parser.add_argument("--style",
-                        type=str,
-                        choices=["v1", None],
-                        help="Uses the style for plots.")
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    assert len(args.results_dirs) == len(args.run_names), \
+        "The number of results_dirs should match the number of run_names."
+    assert args.colors is None or len(args.colors) == len(args.run_names), \
+        "The number of colors should match the number of run_names."
+    assert args.markers is None or len(args.markers) == len(args.run_names), \
+        "The number of markers should match the number of run_names."
+    assert args.linestyle is None or len(args.linestyle) == len(args.run_names), \
+        "The number of linestyles should match the number of run_names."
+
+    return args
 
 
 if __name__ == "__main__":
@@ -172,5 +214,7 @@ if __name__ == "__main__":
         smoothing_window=args.smoothing_window,
         use_first_stage_warmstarting=args.use_first_stage_warmstarting,
         recompute_results=args.recompute_results,
-        style=args.style
+        colors=args.colors,
+        markers=args.markers,
+        linestyle=args.linestyle,
     )
