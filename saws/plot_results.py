@@ -173,7 +173,7 @@ def get_args() -> argparse.Namespace:
                         type=str,
                         default=["step", "wall_time", "flops"],
                         nargs='+',
-                        choices=["step", "wall_time", "flops"],
+                        choices=["step", "wall_time", "flops", "tokens"],
                         help="The list of x-axes that will be plotted.")
     parser.add_argument("--smoothing",
                         action=argparse.BooleanOptionalAction,

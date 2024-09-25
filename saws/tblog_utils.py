@@ -10,7 +10,7 @@ from tbparse import SummaryReader
 
 from saws.config import TrainConfig
 from saws.config.yaml_utils import path_constructor
-from saws.utils import calculate_flops
+from saws.utils import calculate_flops, calculate_tokens
 
 MODEL_HPARAMS = ["block_size", "batch_size", "d_model", "n_layer", "n_head", "head_size"]
 
@@ -93,6 +93,7 @@ def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.
     with (result_dir / "info.yaml").open(encoding="utf-8") as yaml_file:
         info = yaml.safe_load(yaml_file)
     tb_logs['flops'] = calculate_flops(tb_logs['step'], info)
+    tb_logs['tokens'] = calculate_tokens(tb_logs['step'], info)
     tb_logs['warmstart_stage'] = 1
 
     with (result_dir / "train_config_post_init.yaml").open(encoding="utf-8") as yaml_file:
@@ -101,6 +102,7 @@ def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.
     if "warmstart_config" in config and config["warmstart_config"]["activate"]:
         warm_tb_logs = create_res_recursive(config["warmstart_config"]["base_model_path"], recompute_results)
         tb_logs['step'] += warm_tb_logs['step'].max()
+        tb_logs['tokens'] += warm_tb_logs['tokens'].max()
         tb_logs['flops'] += warm_tb_logs['flops'].max()
         tb_logs['wall_time'] += warm_tb_logs['wall_time'].max()
         tb_logs['warmstart_stage'] += warm_tb_logs['wall_time'].max()
