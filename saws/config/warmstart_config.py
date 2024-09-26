@@ -49,8 +49,22 @@ WARMSTARTING_MAP = {
     "snp_zeros": partial(shrink_and_perturb, warm_type="zeros", mup_init=False),
     # Slice padding and then Shrink-and-perturb from SnP-defaults.
     "snp_slice": partial(shrink_and_perturb, warm_type="slice", mup_init=False),
+
+    "zeros_with_shrinking": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        perturbation_sigma=0,
+        mup_init=False,
+    ),
+    "zeros_with_perturbation": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        shrinking_factor=1,
+        mup_init=False,
+    ),
 }
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
+
 
 @dataclass
 class WarmstartConfig:
