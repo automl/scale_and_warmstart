@@ -48,7 +48,7 @@ def total_l2_norm(model: nn.Module) -> float:
     for p in parameters:
         param_norm = p.detach().data.norm(2)
         total_norm += param_norm.item() ** 2
-    return total_norm**0.5
+    return total_norm ** 0.5
 
 
 def total_l1_norm(model: nn.Module) -> float:
@@ -86,7 +86,7 @@ def total_gradient_l2_norm(model: nn.Module) -> float:
     for p in parameters:
         param_norm = p.grad.detach().data.norm(2)
         total_norm += param_norm.item() ** 2
-    return total_norm**0.5
+    return total_norm ** 0.5
 
 
 def coord_check_util(
@@ -241,3 +241,8 @@ def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
     tokens_per_step = info['scales']['block_size'] * info['effective_batch_size']
     parameters = info['parameters']
     return steps * (tokens_per_step * parameters * 6)
+
+
+def calculate_tokens(steps: pd.Series, info: dict) -> pd.Series:
+    tokens_per_step = info['scales']['block_size'] * info['effective_batch_size']
+    return steps * tokens_per_step
