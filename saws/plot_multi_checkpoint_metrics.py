@@ -70,8 +70,8 @@ def plot_checkpoint_metrics(results_dirs: list[str], run_names: list[str], metri
             style = {}
             if add_markers:
                 style.update(DEFAULT_MARKER_STYLE)
-                style["markeredgecolor"] = style["color"]
-                style["markevery"] = data[X_AXIS].values
+                style["markeredgecolor"] = color
+                style["markevery"] = 1
                 if color_palette == "sequential":
                     style["marker"] = "X"
                 elif color_palette == "qualitative":
