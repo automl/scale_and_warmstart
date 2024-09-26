@@ -8,10 +8,15 @@ import pandas as pd
 import seaborn as sns
 
 from matplotlib import pyplot as plt
-
 from saws.tblog_utils import create_res_recursive
 
-MARKERS = ['o', 's', 'D', '^', 'v', 'P', 'X', 'p', 'h', 'd', 'H', '*', '8', '>', '<', '1', '2', '3', '4', 'x', '|', '_']
+DEFAULT_MARKER_STYLE = {
+    "markersize": 6,
+    "markerfacecolor": 'white',
+    "markeredgewidth": 1.5,
+    "markeredgecolor": 'black',
+}
+
 def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, float]:
     """
     Uses an adjusted interquartile range (IQR) rule to remove outliers from the y-axis.
@@ -108,10 +113,9 @@ def plot_all_results(
         else:
             style["color"] = sns.color_palette("deep")[i]
         if markers is not None:
+            # extend style dictionary with marker style
+            style.update(DEFAULT_MARKER_STYLE)
             style["marker"] = markers[i]
-            style["markersize"] = 6
-            style["markerfacecolor"] = 'white'
-            style["markeredgewidth"] = 1.5
             style["markeredgecolor"] = style["color"]
         if linestyle is not None:
             style["linestyle"] = linestyle[i]
@@ -150,10 +154,10 @@ def get_args() -> argparse.Namespace:
                         default=None,
                         help="Provide a list of colors for each run. The order should match the results_dirs.")
     parser.add_argument("--markers",
-                       type=str,
-                       nargs='+',
-                       default=None,
-                       help="Provide a list of markers for each run. The order should match the results_dirs.")
+                        type=str,
+                        nargs='+',
+                        default=None,
+                        help="Provide a list of markers for each run. The order should match the results_dirs.")
     parser.add_argument("--linestyle",
                         type=str,
                         nargs='+',
