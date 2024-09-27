@@ -26,12 +26,7 @@ def split_architecture(keys):
         if match:
             layer_name, layer_index, layer_type, param_type = match.groups()
             if layer_index:
-                layer_key = f"transformer.h.{layer_index}"
-                if layer_type:
-                    layer_key += f".{layer_type}"
-                if layer_type:
-                    layer_key += f".{param_type}"
-                layers.setdefault(layer_key, []).append(key)
+                layers.setdefault(layer_index, []).append(key)
             else:
                 layers.setdefault(layer_name, []).append(key)
 

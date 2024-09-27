@@ -371,6 +371,8 @@ def train(
                     max_norm=train_args.clip_max_norm,
                     clip_val=train_args.clip_max_val,
                 )
+            logger.mean_l1_weight_norm(model=states["model"], step=_logging_steps, last=last_step)
+            logger.mean_l2_weight_norm(model=states["model"], step=_logging_steps, last=last_step)
             logger.total_l1_norm(model=states["model"], step=_logging_steps, last=last_step)
             logger.total_l2_norm(model=states["model"], step=_logging_steps, last=last_step)
             logger.l1_norm_per_layer(model=states["model"], step=_logging_steps, last=last_step)

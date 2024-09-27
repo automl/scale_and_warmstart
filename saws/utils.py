@@ -246,3 +246,19 @@ def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
 def calculate_tokens(steps: pd.Series, info: dict) -> pd.Series:
     tokens_per_step = info['scales']['block_size'] * info['effective_batch_size']
     return steps * tokens_per_step
+
+
+def mean_l2_weight_norm(model: nn.Module) -> float:
+    sum_l2 = 0
+    parameters = [p for p in model.parameters() if p.grad is not None and p.requires_grad]
+    for i, p in enumerate(parameters, start=1):
+        sum_l2 += p.detach().data.norm(2)
+    return sum_l2 / i
+
+
+def mean_l1_weight_norm(model: nn.Module) -> float:
+    sum_l1 = 0
+    parameters = [p for p in model.parameters() if p.grad is not None and p.requires_grad]
+    for i, p in enumerate(parameters, start=1):
+        sum_l1 += p.detach().data.norm(1)
+    return sum_l1 / i
