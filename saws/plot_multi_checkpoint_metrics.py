@@ -131,7 +131,8 @@ def plot_checkpoint_metrics(results_dirs: list[str], target_training_percentages
         # ax.tick_params(axis='x', top=False, grid_color='none', reset=True)
         plt.tight_layout()
         plt.show()
-        fig.savefig(output_dir / f"{metric}.png")
+        fig.savefig(output_dir / f"{metric}{'_percentage' if percentage else '_step'}.png")
+        fig.savefig(output_dir / f"{metric}{'_percentage' if percentage else '_step'}.pdf")
         plt.close(fig)
 
 

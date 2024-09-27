@@ -17,6 +17,7 @@ DEFAULT_MARKER_STYLE = {
     "markeredgecolor": 'black',
 }
 
+
 def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, float]:
     """
     Uses an adjusted interquartile range (IQR) rule to remove outliers from the y-axis.
@@ -40,6 +41,9 @@ def plot_results(results_dirs: list[Path | str],
                  smoothing=True,
                  smoothing_window: int = 20,
                  use_first_stage_warmstarting: bool = False,
+                 remove_x_labels: bool = False,
+                 remove_y_labels: bool = False,
+                 remove_legend: bool = False,
                  ) -> None:
     """
     Plots the results for the given result directories with matching run_names.
@@ -74,13 +78,20 @@ def plot_results(results_dirs: list[Path | str],
         sns.lineplot(data=data, x=x_axis, y=metric, ax=ax, label=run_name, **style,
                      markevery=markevery)
         y_values = np.concatenate([y_values, data[metric].values])
-    ax.set_xlabel(x_axis)
-    ax.set_ylabel(f"{metric} smoothed" if smoothing else metric)
+    if remove_x_labels:
+        ax.set_xlabel("")
+    if remove_y_labels:
+        ax.set_ylabel("")
+    else:
+        ax.set_ylabel(f"{metric} smoothed" if smoothing else metric)
+    if remove_legend:
+        ax.get_legend().remove()
     ax.set_ylim(learning_curve_outlier_removal_iqr(y_values))
     plt.tight_layout()
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_dir / f"{metric}_{x_axis}.png")
+    fig.savefig(output_dir / f"{metric}_{x_axis}.pdf")
     plt.show()
     plt.close(fig)
 
@@ -98,6 +109,9 @@ def plot_all_results(
         colors: list[str] | None = None,
         markers: list[str] | None = None,
         linestyle: list[str] | None = None,
+        remove_x_labels: bool = False,
+        remove_y_labels: bool = False,
+        remove_legend: bool = False,
 ) -> None:
     """
     Plots all variations of axes and metrics for the results for the given result directories.
@@ -113,7 +127,7 @@ def plot_all_results(
         if colors is not None:
             style["color"] = colors[i]
         else:
-            style["color"] = sns.color_palette("deep")[i]
+            style["color"] = sns.color_palette("deep")[i % 10]
         if markers is not None:
             # extend style dictionary with marker style
             style.update(DEFAULT_MARKER_STYLE)
@@ -135,7 +149,9 @@ def plot_all_results(
                 smoothing=smoothing,
                 smoothing_window=smoothing_window,
                 use_first_stage_warmstarting=use_first_stage_warmstarting,
-
+                remove_x_labels=remove_x_labels,
+                remove_y_labels=remove_y_labels,
+                remove_legend=remove_legend,
             )
 
 
@@ -194,6 +210,15 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--recompute_results",
                         action="store_true",
                         help="Recomputes the saved parquet files.")
+    parser.add_argument("--remove_x_labels",
+                        action="store_true",
+                        help="Removes the x-axis.")
+    parser.add_argument("--remove_y_labels",
+                        action="store_true",
+                        help="Removes the y-axis.")
+    parser.add_argument("--remove_legend",
+                        action="store_true",
+                        help="Removes the legend.")
     args = parser.parse_args()
 
     assert len(args.results_dirs) == len(args.run_names), \
@@ -223,4 +248,7 @@ if __name__ == "__main__":
         colors=args.colors,
         markers=args.markers,
         linestyle=args.linestyle,
+        remove_x_labels=args.remove_x_labels,
+        remove_y_labels=args.remove_y_labels,
+        remove_legend=args.remove_legend,
     )
