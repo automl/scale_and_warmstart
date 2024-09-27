@@ -17,6 +17,8 @@ from saws.utils import (
     gradient_l2_norm_per_layer,
     l1_norm_per_layer,
     l2_norm_per_layer,
+    mean_l1_weight_norm,
+    mean_l2_weight_norm,
     total_gradient_l2_norm,
     total_l1_norm,
     total_l2_norm,
@@ -183,6 +185,16 @@ class LoggingArgs:
     def total_l2_norm(self, model: torch.nn.Module, step: int) -> None:
         total_norm = total_l2_norm(model)
         self.writer.add_scalar(tag="Total L2 Norm", scalar_value=total_norm, global_step=step)
+
+    @should_log
+    def mean_l1_weight_norm(self, model: torch.nn.Module, step: int) -> None:
+        mean_l1_norm = mean_l1_weight_norm(model)
+        self.writer.add_scalar(tag="Mean Norm./L1", scalar_value=mean_l1_norm, global_step=step)
+
+    @should_log
+    def mean_l2_weight_norm(self, model: torch.nn.Module, step: int) -> None:
+        mean_l2_norm = mean_l2_weight_norm(model)
+        self.writer.add_scalar(tag="Mean Norm./L2", scalar_value=mean_l2_norm, global_step=step)
 
     @should_log
     def total_gradient_norm(self, model: torch.nn.Module, step: int) -> None:
