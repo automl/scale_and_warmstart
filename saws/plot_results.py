@@ -46,6 +46,7 @@ def plot_results(results_dirs: list[Path | str],
     """
     results_dirs = [Path(results_dir) for results_dir in results_dirs]
     output_dir = Path(output_dir)
+    sns.set_context("talk")
     fig, ax = plt.subplots()
     y_values = np.array([])  # used to determine y-axis limits
 
@@ -76,6 +77,7 @@ def plot_results(results_dirs: list[Path | str],
     ax.set_xlabel(x_axis)
     ax.set_ylabel(f"{metric} smoothed" if smoothing else metric)
     ax.set_ylim(learning_curve_outlier_removal_iqr(y_values))
+    plt.tight_layout()
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_dir / f"{metric}_{x_axis}.png")

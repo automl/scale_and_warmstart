@@ -76,6 +76,7 @@ def plot_checkpoint_metrics(results_dirs: list[str], target_training_percentages
         raise ValueError(f"Color palette {color_palette} not supported.")
 
     sns.set_style("whitegrid")
+    sns.set_context("talk")
 
     for metric in metrics:
         fig, ax = plt.subplots()
