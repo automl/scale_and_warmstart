@@ -39,7 +39,7 @@ COLOR_DICT = {
     "muP": sns.color_palette("Greys")[5],
     "zeros": sns.color_palette("Accent")[0],
     "zeros_with_mup": sns.color_palette("Accent")[1],
-    "zeros_with_shrinking": sns.color_palette("Accent")[2],
+    "zeros_with_shrinking": sns.color_palette("Accent")[5],
     "zeros_with_perturbation": sns.color_palette("Accent")[3],
     "snp_zeros_with_mup": sns.color_palette("Accent")[4],
 }
