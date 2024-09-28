@@ -17,6 +17,53 @@ DEFAULT_MARKER_STYLE = {
     "markeredgecolor": 'black',
 }
 
+COLOR_DICT = {
+    "[0-2] WS": sns.color_palette("Reds")[2],
+    "[0-4] WS": sns.color_palette("Reds")[3],
+    "[0-6] WS": sns.color_palette("Reds")[4],
+    "[0-8] WS": sns.color_palette("Reds")[5],
+    "[0-2] muP": sns.color_palette("Blues")[2],
+    "[0-4] muP": sns.color_palette("Blues")[3],
+    "[0-6] muP": sns.color_palette("Blues")[4],
+    "[0-8] muP": sns.color_palette("Blues")[5],
+    "[2-4] WS": sns.color_palette("OrRd")[3],
+    "[2-6] WS": sns.color_palette("OrRd")[4],
+    "[2-8] WS": sns.color_palette("OrRd")[5],
+    "[2-4] muP": sns.color_palette("Greens")[3],
+    "[2-6] muP": sns.color_palette("Greens")[4],
+    "[2-8] muP": sns.color_palette("Greens")[5],
+    "[4-6] WS": sns.color_palette("Oranges")[4],
+    "[4-8] WS": sns.color_palette("Oranges")[5],
+    "[4-6] muP": sns.color_palette("Purples")[4],
+    "[4-8] muP": sns.color_palette("Purples")[5],
+    "muP": sns.color_palette("Greys")[5],
+    "zeros": sns.color_palette("Accent")[0],
+    "zeros_with_mup": sns.color_palette("Accent")[1],
+    "zeros_with_shrinking": sns.color_palette("Accent")[2],
+    "zeros_with_perturbation": sns.color_palette("Accent")[3],
+    "snp_zeros_with_mup": sns.color_palette("Accent")[4],
+}
+
+NAMES_DICT = {
+    "[0-2] WS": "WS",
+    "[0-2] muP": "muP",
+    "[0-4] WS": "WS",
+    "[0-4] muP": "muP",
+    "[0-6] WS": "WS",
+    "[0-6] muP": "muP",
+    "[0-8] WS": "WS",
+    "[0-8] muP": "muP",
+    "[2-4] WS": "WS",
+    "[2-4] muP": "muP",
+    "[4-6] WS": "WS",
+    "[4-6] muP": "muP",
+    "muP": "muP",
+    "zeros": "zeros",
+    "zeros_with_mup": "zeros + muP",
+    "zeros_with_shrinking": "zeros + shrink",
+    "zeros_with_perturbation": "zeros + perturb",
+    "snp_zeros_with_mup": "snp_zeros + muP",
+}
 
 def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, float]:
     """
@@ -32,19 +79,25 @@ def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, flo
     return lower_bound, upper_bound
 
 
-def plot_results(results_dirs: list[Path | str],
-                 run_names: list[str],
-                 output_dir: Path | str,
-                 styles: list[dict],
-                 x_axis: str = "flops",
-                 metric: str = "Validation Loss",
-                 smoothing=True,
-                 smoothing_window: int = 20,
-                 use_first_stage_warmstarting: bool = False,
-                 remove_x_labels: bool = False,
-                 remove_y_labels: bool = False,
-                 remove_legend: bool = False,
-                 ) -> None:
+def plot_results(
+    results_dirs: list[Path | str],
+    run_names: list[str],
+    output_dir: Path | str,
+    styles: list[dict],
+    x_axis: str = "flops",
+    metric: str = "Validation Loss",
+    smoothing=True,
+    smoothing_window: int = 20,
+    use_first_stage_warmstarting: bool = False,
+    remove_x_labels: bool = False,
+    remove_y_labels: bool = False,
+    remove_legend: bool = False,
+    x_limits: tuple[float, float] | None = None,
+    y_limits: tuple[float, float] | None = None,
+    y_scale: str = "linear",
+    x_scale: str = "linear",
+    subtitle: str | None = None,
+    ) -> None:
     """
     Plots the results for the given result directories with matching run_names.
     """
@@ -60,6 +113,7 @@ def plot_results(results_dirs: list[Path | str],
             data = pd.read_parquet(parquet_file, columns=[x_axis, metric, 'warmstart_stage'])
         else:
             data = create_res_recursive(results_dir)[[x_axis, metric, 'warmstart_stage']]
+        data.replace([np.inf, -np.inf], np.nan, inplace=True)
         data.dropna(inplace=True, axis=0)
 
         if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 1:
@@ -72,11 +126,15 @@ def plot_results(results_dirs: list[Path | str],
             bins = len(data) // smoothing_window
             data['x_bin'] = pd.cut(data[x_axis], bins=bins)
             data = data.groupby('x_bin', observed=False).agg({x_axis: 'mean', metric: 'mean'}).reset_index(drop=True)
-
-        markevery = np.linspace(0, len(data) - 1, num=20, dtype=int)
-
-        sns.lineplot(data=data, x=x_axis, y=metric, ax=ax, label=run_name, **style,
-                     markevery=markevery)
+            data.replace([np.inf, -np.inf], np.nan, inplace=True)
+        if 'marker' in style:
+            style["markevery"] = np.linspace(0, len(data) - 1, num=20, dtype=int)
+        # print(data)
+        if run_name in COLOR_DICT:
+            style["color"] = COLOR_DICT[run_name]
+        if run_name in NAMES_DICT:
+            run_name = NAMES_DICT[run_name]
+        sns.lineplot(data=data, x=x_axis, y=metric, ax=ax, label=run_name, **style)
         y_values = np.concatenate([y_values, data[metric].values])
     if remove_x_labels:
         ax.set_xlabel("")
@@ -86,7 +144,15 @@ def plot_results(results_dirs: list[Path | str],
         ax.set_ylabel(f"{metric} smoothed" if smoothing else metric)
     if remove_legend:
         ax.get_legend().remove()
-    ax.set_ylim(learning_curve_outlier_removal_iqr(y_values))
+    if x_limits is not None:
+        ax.set_xlim(x_limits)
+    if y_limits is not None:
+        ax.set_ylim(y_limits)
+    if subtitle is not None:
+        ax.set_title(subtitle)
+    ax.set_yscale(y_scale)
+    ax.set_xscale(x_scale)
+    # ax.set_ylim(learning_curve_outlier_removal_iqr(y_values))
     plt.tight_layout()
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -112,6 +178,11 @@ def plot_all_results(
         remove_x_labels: bool = False,
         remove_y_labels: bool = False,
         remove_legend: bool = False,
+        x_limits: tuple[float, float] | None = None,
+        y_limits: tuple[float, float] | None = None,
+        y_scale: str = "linear",
+        x_scale: str = "linear",
+        subtitle: str | None = None,
 ) -> None:
     """
     Plots all variations of axes and metrics for the results for the given result directories.
@@ -152,8 +223,15 @@ def plot_all_results(
                 remove_x_labels=remove_x_labels,
                 remove_y_labels=remove_y_labels,
                 remove_legend=remove_legend,
+                x_limits=x_limits,
+                y_limits=y_limits,
+                y_scale=y_scale,
+                x_scale=x_scale,
+                subtitle=subtitle,
+
             )
 
+    print(f"Plots saved to {output_dir}")
 
 def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -219,6 +297,30 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--remove_legend",
                         action="store_true",
                         help="Removes the legend.")
+    parser.add_argument("--y_limits",
+                        type=float,
+                        nargs=2,
+                        default=None,
+                        help="The y-axis limits for the plot.")
+    parser.add_argument("--x_limits",
+                        type=float,
+                        nargs=2,
+                        default=None,
+                        help="The x-axis limits for the plot.")
+    parser.add_argument("--y_scale",
+                        type=str,
+                        default="linear",
+                        choices=["linear", "log"],
+                        help="The scale of the y-axis.")
+    parser.add_argument("--x_scale",
+                        type=str,
+                        default="linear",
+                        choices=["linear", "log"],
+                        help="The scale of the x-axis.")
+    parser.add_argument("--subtitle",
+                        type=str,
+                        default=None,
+                        help="The subtitle of the plot.")
     args = parser.parse_args()
 
     assert len(args.results_dirs) == len(args.run_names), \
@@ -251,4 +353,9 @@ if __name__ == "__main__":
         remove_x_labels=args.remove_x_labels,
         remove_y_labels=args.remove_y_labels,
         remove_legend=args.remove_legend,
+        y_limits=args.y_limits,
+        x_limits=args.x_limits,
+        y_scale=args.y_scale,
+        x_scale=args.x_scale,
+        subtitle=args.subtitle,
     )
