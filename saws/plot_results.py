@@ -110,9 +110,6 @@ def smooth_data(data: pd.DataFrame, smoothing_window: int, metric: str) -> pd.Da
     """
     Smooths the data using a rolling window and gaussian smoothing.
     """
-
-
-
     for warmstart_stage in data['warmstart_stage'].unique():
         current_stage = data[data['warmstart_stage'] == warmstart_stage].copy()
         current_stage = current_stage.interpolate().bfill().ffill()
@@ -301,12 +298,12 @@ def plot_all_results(
             plt.tight_layout()
 
             output_dir.mkdir(parents=True, exist_ok=True)
-            fig.savefig(output_dir / f"{metric}_{x_axis}.png")
-            fig.savefig(output_dir / f"{metric}_{x_axis}.pdf")
+            filename = filename if filename is not None else f"{metric}_{x_axis}"
+            fig.savefig(output_dir / f"{filename}.png")
+            fig.savefig(output_dir / f"{filename}.pdf")
             plt.show()
             plt.close(fig)
-
-    print(f"Plots saved to {output_dir}")
+            print(f"Plots saved to {output_dir} with filenames {filename}.")
 
 
 def get_args() -> argparse.Namespace:
