@@ -16,7 +16,6 @@ DEFAULT_MARKER_STYLE = {
     "markeredgewidth": 1.5,
     "markeredgecolor": 'black',
 }
-
 COLOR_DICT = {
     "[0-2] WS": sns.color_palette("Reds")[2],
     "[0-4] WS": sns.color_palette("Reds")[3],
@@ -80,6 +79,23 @@ def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, flo
     return lower_bound, upper_bound
 
 
+def smooth_data(data: pd.DataFrame, smoothing_window: int, metric: str) -> pd.DataFrame:
+    """
+    Smooths the data using a rolling window and gaussian smoothing.
+    """
+
+
+
+    for warmstart_stage in data['warmstart_stage'].unique():
+        current_stage = data[data['warmstart_stage'] == warmstart_stage].copy()
+        current_stage = current_stage.interpolate().bfill().ffill()
+        # current_stage.loc[:, metric] = current_stage[metric].rolling(smoothing_window, min_periods=1).mean()
+        current_stage.loc[:, metric] = current_stage[metric].rolling(smoothing_window, win_type='gaussian', min_periods=1).mean(std=smoothing_window/10)
+        # current_stage.loc[:, metric] = current_stage[metric].ewm(alpha=0.01).mean()
+        data.loc[data['warmstart_stage'] == warmstart_stage] = current_stage
+    return data
+
+
 def plot_results(
         ax: plt.Axes,
         results_dirs: list[Path | str],
@@ -113,30 +129,42 @@ def plot_results(
                 data = pd.read_parquet(parquet_file, columns=[x_axis, metric, 'warmstart_stage'])
             else:
                 data = create_res_recursive(results_dir)[[x_axis, metric, 'warmstart_stage']]
+            if smoothing:
+                data = smooth_data(data, smoothing_window, metric)
+
+            if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 1:
+                removed_data = data[data['warmstart_stage'] == 1]
+                data = data[data['warmstart_stage'] > 1]
+                data[x_axis] -= removed_data[x_axis].max()
+
+            data.drop(columns=['warmstart_stage'], inplace=True)
         else:
             data = []
             for sub_dir in results_dir.iterdir():
                 if sub_dir.is_dir() and sub_dir.name.startswith("seed="):
                     parquet_file = sub_dir / "tb_logs.parquet"
                     if parquet_file.exists():
-                        data.append(pd.read_parquet(parquet_file, columns=[x_axis, metric, 'warmstart_stage']))
+                        data_seed = pd.read_parquet(parquet_file, columns=[x_axis, metric, 'warmstart_stage'])
                     else:
-                        data.append(create_res_recursive(results_dir.sub_dir)[[x_axis, metric, 'warmstart_stage']])
+                        data_seed = create_res_recursive(results_dir.sub_dir)[[x_axis, metric, 'warmstart_stage']]
+
+                    if smoothing:
+                        data_seed = smooth_data(data_seed, smoothing_window, metric)
+
+                    data.append(data_seed)
+            assert set([len(data_seed) for data_seed in data]) == 1, \
+                "Runs from different seeds should have the same length."
+
+            if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 1:
+                removed_data = data[data['warmstart_stage'] == 1]
+                data = data[data['warmstart_stage'] > 1]
+                data[x_axis] -= removed_data[x_axis].max()
+            data.drop(columns=['warmstart_stage'], inplace=True)
             data = pd.concat(data)
 
         data.replace([np.inf, -np.inf], np.nan, inplace=True)
         data.dropna(inplace=True, axis=0)
 
-        if not use_first_stage_warmstarting and data['warmstart_stage'].max() > 1:
-            removed_data = data[data['warmstart_stage'] == 1]
-            data = data[data['warmstart_stage'] > 1]
-            data[x_axis] -= removed_data[x_axis].max()
-        data.drop(columns=['warmstart_stage'], inplace=True)
-
-        if smoothing:
-            bins = len(data) // smoothing_window
-            data['x_bin'] = pd.cut(data[x_axis], bins=bins)
-            data = data.groupby('x_bin', observed=False).agg({x_axis: 'mean', metric: 'mean'}).reset_index(drop=True)
         if 'marker' in style:
             style["markevery"] = np.linspace(0, len(data) - 1, num=20, dtype=int)
         # print(data)
@@ -167,7 +195,7 @@ def plot_results(
 
 
 def get_styles(run_names: list[str], colors: list[str] | None = None, markers: list[str] | None = None,
-              linestyle: list[str] | None = None) -> list[dict]:
+               linestyle: list[str] | None = None) -> list[dict]:
     styles = []
     for i in range(len(run_names)):
         style = {}
@@ -293,14 +321,14 @@ def get_args() -> argparse.Namespace:
                         type=str,
                         default=["tokens", "flops"],
                         nargs='+',
-                        choices=["step", "wall_time", "flops", "tokens"],
+                        choices=["step", "flops", "tokens"],
                         help="The list of x-axes that will be plotted.")
     parser.add_argument("--smoothing",
                         action=argparse.BooleanOptionalAction,
                         help="Whether smoothing will be applied to the metric on the y-axis.")
     parser.add_argument("--smoothing_window",
                         type=int,
-                        default=20,
+                        default=500,
                         help="The window size for the smoothing.")
     parser.add_argument("--use_first_stage_warmstarting",
                         action="store_true",
