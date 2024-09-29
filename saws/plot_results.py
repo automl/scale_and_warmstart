@@ -17,6 +17,9 @@ DEFAULT_MARKER_STYLE = {
     "markeredgecolor": 'black',
 }
 
+reds_palette = sns.color_palette("Reds", 11)
+blues_palette = sns.color_palette("Blues", 11)
+
 COLOR_DICT = {
     "[0-2] WS": sns.color_palette("Reds")[2],
     "[0-4] WS": sns.color_palette("Reds")[3],
@@ -40,8 +43,31 @@ COLOR_DICT = {
     "zeros": sns.color_palette("Accent")[0],
     "zeros_with_mup": sns.color_palette("Accent")[1],
     "zeros_with_shrinking": sns.color_palette("Accent")[5],
-    "zeros_with_perturbation": sns.color_palette("Accent")[3],
+    "zeros_with_perturbation": sns.color_palette("Accent")[2],
     "snp_zeros_with_mup": sns.color_palette("Accent")[4],
+    "shrink_0.0": reds_palette[0],
+    "shrink_0.1": reds_palette[1],
+    "shrink_0.2": reds_palette[2],
+    "shrink_0.3": reds_palette[3],
+    "shrink_0.4": reds_palette[4],
+    "shrink_0.5": reds_palette[5],
+    "shrink_0.6": reds_palette[6],
+    "shrink_0.7": reds_palette[7],
+    "shrink_0.8": reds_palette[8],
+    "shrink_0.9": reds_palette[9],
+    "shrink_1.0": reds_palette[10],
+    "perturb_0.0": blues_palette[0],
+    "perturb_0.1": blues_palette[1],
+    "perturb_0.2": blues_palette[2],
+    "perturb_0.3": blues_palette[3],
+    "perturb_0.4": blues_palette[4],
+    "perturb_0.5": blues_palette[5],
+    "perturb_0.6": blues_palette[6],
+    "perturb_0.7": blues_palette[7],
+    "perturb_0.8": blues_palette[8],
+    "perturb_0.9": blues_palette[9],
+    "perturb_1.0": blues_palette[10],
+
 }
 
 NAMES_DICT = {
@@ -62,7 +88,7 @@ NAMES_DICT = {
     "zeros_with_mup": "zeros + muP",
     "zeros_with_shrinking": "zeros + shrink",
     "zeros_with_perturbation": "zeros + perturb",
-    "snp_zeros_with_mup": "snp_zeros + muP",
+    "snp_zeros_with_mup": "snp + muP",
 }
 
 def learning_curve_outlier_removal_iqr(y_values: np.ndarray) -> tuple[float, float]:
@@ -97,6 +123,7 @@ def plot_results(
     y_scale: str = "linear",
     x_scale: str = "linear",
     subtitle: str | None = None,
+    filename: str | None = None,
     ) -> None:
     """
     Plots the results for the given result directories with matching run_names.
@@ -156,8 +183,9 @@ def plot_results(
     plt.tight_layout()
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_dir / f"{metric}_{x_axis}.png")
-    fig.savefig(output_dir / f"{metric}_{x_axis}.pdf")
+    filename = filename if filename is not None else f"{metric}_{x_axis}"
+    fig.savefig(output_dir / f"{filename}.png")
+    fig.savefig(output_dir / f"{filename}.pdf")
     plt.show()
     plt.close(fig)
 
@@ -183,6 +211,7 @@ def plot_all_results(
         y_scale: str = "linear",
         x_scale: str = "linear",
         subtitle: str | None = None,
+        filename: str | None = None,
 ) -> None:
     """
     Plots all variations of axes and metrics for the results for the given result directories.
@@ -228,10 +257,11 @@ def plot_all_results(
                 y_scale=y_scale,
                 x_scale=x_scale,
                 subtitle=subtitle,
+                filename=filename,
 
             )
 
-    print(f"Plots saved to {output_dir}")
+    print(f"Plots saved to {output_dir} with filename {filename}.")
 
 def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -265,7 +295,7 @@ def get_args() -> argparse.Namespace:
                         help="Output directory where the figures will be saved.")
     parser.add_argument("--metrics",
                         type=str,
-                        default=["Train Loss", "Validation Loss"],
+                        default=["Validation Loss"],
                         nargs='+',
                         choices=["Train Loss", "Validation Loss"],
                         help="The list of y-axis metrics that will be plotted.")
@@ -321,6 +351,10 @@ def get_args() -> argparse.Namespace:
                         type=str,
                         default=None,
                         help="The subtitle of the plot.")
+    parser.add_argument("--filename",
+                        type=str,
+                        default=None,
+                        help="The filename for the plot.")
     args = parser.parse_args()
 
     assert len(args.results_dirs) == len(args.run_names), \
@@ -358,4 +392,5 @@ if __name__ == "__main__":
         y_scale=args.y_scale,
         x_scale=args.x_scale,
         subtitle=args.subtitle,
+        filename=args.filename,
     )
