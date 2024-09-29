@@ -129,12 +129,14 @@ class DataHandler(BaseConfig):
     @property
     def cache_dir(self) -> Path:
         """Cache directory for huggingface datasets."""
-        return self.root_data_path / "cache"
+        return self.root_data_path / f"cache_seed_{self.seed}"
+        # return self.root_data_path / "cache"
 
     @property
     def binary_path(self) -> Path:
         """Main/parent dataset path."""
-        return self.bin_data_path / self.hf_dataset_id / self.hf_data_subset_name
+        return self.bin_data_path / self.hf_dataset_id / f"{self.hf_data_subset_name}_seed_{self.seed}"
+        # return self.bin_data_path / self.hf_dataset_id / self.hf_data_subset_name
 
     def _set_split_paths(self, subsample_mode: bool) -> None:
         if subsample_mode:
