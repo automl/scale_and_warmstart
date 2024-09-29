@@ -298,9 +298,9 @@ def plot_all_results(
             plt.tight_layout()
 
             output_dir.mkdir(parents=True, exist_ok=True)
-            filename = filename if filename is not None else f"{metric}_{x_axis}"
-            fig.savefig(output_dir / f"{filename}.png")
-            fig.savefig(output_dir / f"{filename}.pdf")
+            current_filename = filename if filename is not None else f"{metric}_{x_axis}"
+            fig.savefig(output_dir / f"{current_filename}.png")
+            fig.savefig(output_dir / f"{current_filename}.pdf")
             plt.show()
             plt.close(fig)
             print(f"Plots saved to {output_dir} with filenames {filename}.")
