@@ -204,7 +204,7 @@ def plot_results(
     if remove_y_labels:
         ax.set_ylabel("")
     else:
-        ax.set_ylabel(f"{metric} smoothed" if smoothing else metric)
+        ax.set_ylabel(metric)
     if remove_legend:
         ax.get_legend().remove()
     if x_limits is not None:
@@ -268,6 +268,9 @@ def plot_all_results(
     if recompute_results:
         for result_dir in results_dirs:
             create_res_recursive(result_dir, recompute_results=recompute_results)
+
+    if filename is not None and (len(metrics) > 1 or len(x_axes) > 1):
+        raise ValueError("Filename can only be provided when plotting a single metric and x-axis.")
 
     styles = get_styles(run_names, colors=colors, markers=markers, linestyle=linestyle)
     for metric in metrics:
