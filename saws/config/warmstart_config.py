@@ -7,9 +7,10 @@ from typing import Any, Literal
 import yaml
 
 from saws.warmstart.utils import (
-    pad_zeros_model, 
-    slice_from_base_to_target, 
+    pad_zeros_model,
+    slice_from_base_to_target,
     shrink_and_perturb,
+    zero_centered_mup_perturb,
 )
 
 WARMSTARTING_MAP = {
@@ -62,6 +63,12 @@ WARMSTARTING_MAP = {
         shrinking_factor=1,
         mup_init=False,
     ),
+
+    # zero centering scaled weights instead of shrinking in SnP
+    "zero_centered_mup_perturb": partial(
+        zero_centered_mup_perturb,
+        warm_type="zeros",
+    )
 }
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 

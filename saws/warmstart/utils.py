@@ -263,5 +263,51 @@ def shrink_and_perturb(
             target.load_state_dict(target_state_dict)
         else:
             target = target_state_dict
+        return target
+    else:
+        return target_state_dict
+
+
+def zero_centered_mup_perturb(
+    base: torch.nn.Module | dict,
+    target: torch.nn.Module | dict,
+    warm_type: str = "slice",
+    retain_type: bool = True,
+    **kwargs,
+) -> torch.nn.Module | dict:
+    shrinking_factor = 1
+    perturbation_sigma = 0
+    mup_init = True
+
+    if warm_type == "zeros":
+        _target = pad_zeros_model(base, target, retain_type=False)
+    elif warm_type == "slice":
+        _target = slice_from_base_to_target(base, target, retain_type=False)
+    else:
+        raise ValueError(f"Invalid warm_type: {warm_type}.")
+    
+    if isinstance(_target, torch.nn.Module):
+        target_state_dict = _target.state_dict()
+    else:
+        target_state_dict = _target
+
+    for k, v in target_state_dict.items():
+        # NOTE: key difference from vanilla-SnP
+        v_modified = (v - v.mean()) / v.std()
+
+        # Use the μP-initialized weights as the perturbation, assuming the `target` is from μP
+        perturbation = (
+            target.state_dict()[k].to(v.device)
+            if isinstance(target, torch.nn.Module)
+            else target[k].to(v.device)
+        )
+        target_state_dict[k] = v_modified + perturbation
+
+    if retain_type:
+        if isinstance(target, torch.nn.Module):
+            target.load_state_dict(target_state_dict)
+        else:
+            target = target_state_dict
+        return target
     else:
         return target_state_dict
