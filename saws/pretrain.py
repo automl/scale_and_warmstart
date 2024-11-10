@@ -357,7 +357,7 @@ def train(
                 # https://github.com/mlfoundations/open_lm/blob/c0f131958abeab17b691930c5182cc9abe74e37b/open_lm/losses.py#L21
                 z_loss = train_args.z_loss_eps * torch.square(torch.logsumexp(logits, dim=-1)).mean()
                 loss += z_loss
-            fabric.backward(loss / accumulation_iters)
+            fabric.backward((loss / accumulation_iters).clone())  # `.clone()` to make DDP work
             device_running_loss += loss.item() / accumulation_iters
 
         if accumulation_iters > 1 or fabric.world_size > 1:

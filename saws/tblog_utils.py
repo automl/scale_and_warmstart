@@ -105,7 +105,7 @@ def create_res_recursive(result_dir: Path | str, recompute_results=False) -> pd.
         tb_logs['tokens'] += warm_tb_logs['tokens'].max()
         tb_logs['flops'] += warm_tb_logs['flops'].max()
         tb_logs['wall_time'] += warm_tb_logs['wall_time'].max()
-        tb_logs['warmstart_stage'] += warm_tb_logs['wall_time'].max()
+        tb_logs['warmstart_stage'] += warm_tb_logs['warmstart_stage'].max()
 
         tb_logs = pd.concat([warm_tb_logs, tb_logs], ignore_index=True)
 
