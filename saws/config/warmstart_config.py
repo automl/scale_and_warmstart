@@ -119,7 +119,7 @@ class WarmstartConfig:
             assert self.base_model_path, "Base model path must be provided for warmstarting."
             assert Path(self.base_model_path).exists(), \
                 f"Base model path {self.base_model_path} does not exist."
-        self.base_model_path = Path(self.base_model_path)
+        self.base_model_path = Path(self.base_model_path) if self.base_model_path else None
 
     def warmer(self) -> partial:
         return partial(
