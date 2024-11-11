@@ -64,11 +64,35 @@ WARMSTARTING_MAP = {
         mup_init=False,
     ),
 
+    # cloning the base model
+    "snp_clone_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        mirror=False,
+    ),
+    "snp_clone_mirror_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        mirror=True,
+    ),
+
     # zero centering scaled weights instead of shrinking in SnP
-    "zero_centered_mup_perturb": partial(
+    "centering_zeros_mup": partial(
         zero_centered_mup_perturb,
         warm_type="zeros",
-    )
+    ),
+    "centering_clone_mup": partial(
+        zero_centered_mup_perturb,
+        warm_type="clone",
+        mirror=False,
+    ),
+    "centering_clone_mirror_mup": partial(
+        zero_centered_mup_perturb,
+        warm_type="clone",
+        mirror=True,
+    ),
 }
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 

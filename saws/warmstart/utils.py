@@ -1,4 +1,5 @@
 from copy import deepcopy
+import math
 from pathlib import Path
 import re
 import torch
@@ -79,6 +80,112 @@ def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Ten
     ## but generalized for n-dimensional tensors
     target[tuple(slice(0, dim) for dim in base.shape)] = base
     return target
+
+
+def _clone_tensor(base, target):
+    """
+    Resize a tensor `base` to match shape of `target` by repeating `base` along all axes.
+
+    Slice to the required `target` shape if shapes are not exact multiples.
+    
+    Args:
+        base (torch.Tensor): The base tensor to be resized.
+        target (torch.Tensor): The target tensor whose shape the base tensor should match.
+    
+    Returns:
+        torch.Tensor: The resized tensor.
+    """
+    # Calculate the repeat factors for each dimension
+    repeat_factors = [math.ceil(t / b) for t, b in zip(target.shape, base.shape)]
+    
+    # Repeat the base tensor
+    resized = base.repeat(repeat_factors)
+    
+    # Slice the resized tensor to match the target shape
+    return resized[tuple(slice(0, dim) for dim in target.shape)]
+
+
+def _clone_tensor_mirror(base, target):
+    """
+    Resize a tensor `base` to match shape of `target` by repeating `base` along all axes,
+    with flipping along axis 1 for column-wise expansion and axis 0 for row-wise expansion.
+
+    Slice to the required `target` shape if shapes are not exact multiples.
+    
+    Args:
+        base (torch.Tensor): The base tensor to be resized.
+        target (torch.Tensor): The target tensor whose shape the base tensor should match.
+    
+    Returns:
+        torch.Tensor: The resized tensor.
+    """
+    # Initialize the current tensor as the base
+    _target = deepcopy(base)
+
+    # Handle row-wise expansion (axis 0)
+    if target.shape[0] > base.shape[0]:
+        num_row_repeats = math.ceil(target.shape[0] / base.shape[0])
+        row_tiles = []
+        for i in range(num_row_repeats):
+            if i % 2 == 0:
+                row_tiles.append(_target)
+            else:
+                row_tiles.append(_target.flip(dims=[0]))
+        _target = torch.cat(row_tiles, dim=0)
+
+    # Handle column-wise expansion (axis 1)
+    if len(target.shape) > 1 and target.shape[1] > base.shape[1]:
+        num_col_repeats = math.ceil(target.shape[1] / base.shape[1])
+        col_tiles = []
+        for i in range(num_col_repeats):
+            if i % 2 == 0:
+                col_tiles.append(_target)
+            else:
+                col_tiles.append(_target.flip(dims=[1]))
+        _target = torch.cat(col_tiles, dim=1)
+    
+    # Slice the resized tensor to match the target shape
+    return _target[tuple(slice(0, dim) for dim in target.shape)]
+
+
+def clone_base_to_target(
+    base: torch.nn.Module | dict,
+    target: torch.nn.Module | dict,
+    mirror: bool = False,
+    retain_type: bool = True,
+    **kwargs,
+) -> torch.nn.Module | dict:
+    """Clones the base model to match the shape of the target model.
+    
+    Args:
+        base: The base model.
+        target: The target model.
+        mirror: To mirror the base tensor along the axes to match the target tensor shape.
+        retain_type: Whether to retain the type of the target model.
+
+    Returns:
+        The cloned target model.
+    """
+    if isinstance(base, torch.nn.Module):
+        base = base.state_dict()
+    _target = deepcopy(target)
+    if isinstance(target, torch.nn.Module):
+        _target = target.state_dict()
+
+    _check_warmstart_dicts(base, _target)
+
+    for k in _target.keys():
+        # Clone the base tensor to match the target tensor shape
+        _target[k] = _clone_tensor_mirror(base[k], _target[k]) if mirror else _clone_tensor(base[k], _target[k])
+
+    if retain_type:
+        if isinstance(target, torch.nn.Module):
+            target.load_state_dict(_target)
+        else:
+            target = _target
+        return target
+    else:
+        return _target
 
 
 def pad_zeros_model(
@@ -235,6 +342,9 @@ def shrink_and_perturb(
         _target = pad_zeros_model(base, target, retain_type=False)
     elif warm_type == "slice":
         _target = slice_from_base_to_target(base, target, retain_type=False)
+    elif warm_type == "clone":
+        _mirror = kwargs["mirror"] if "mirror" in kwargs else False
+        _target = clone_base_to_target(base, target, mirror=_mirror, retain_type=False)
     else:
         raise ValueError(f"Invalid warm_type: {warm_type}.")
 
@@ -271,18 +381,34 @@ def shrink_and_perturb(
 def zero_centered_mup_perturb(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
-    warm_type: str = "slice",
+    warm_type: str = "zeros",
     retain_type: bool = True,
     **kwargs,
 ) -> torch.nn.Module | dict:
-    shrinking_factor = 1
-    perturbation_sigma = 0
-    mup_init = True
+    """Zero centers the scaled weights instead of shrinking in SnP.
+    
+    Assumes the following:
+        shrinking_factor = 1
+        perturbation_sigma = 0
+        mup_init = True
+
+    Args:
+        base (torch.nn.Module | dict): The base model or state_dict.
+        target (torch.nn.Module | dict): The target model or state_dict.
+        warm_type (str): The warmstarting type to apply to the target model.
+        retain_type (bool): Whether to retain the type of the target model.
+
+    Returns:
+        torch.nn.Module | dict: The warmstarted target model.
+    """
 
     if warm_type == "zeros":
         _target = pad_zeros_model(base, target, retain_type=False)
     elif warm_type == "slice":
         _target = slice_from_base_to_target(base, target, retain_type=False)
+    elif warm_type == "clone":
+        _mirror = kwargs["mirror"] if "mirror" in kwargs else False
+        _target = clone_base_to_target(base, target, mirror=_mirror, retain_type=False)
     else:
         raise ValueError(f"Invalid warm_type: {warm_type}.")
     

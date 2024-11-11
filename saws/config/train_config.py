@@ -303,6 +303,8 @@ class TrainConfig(BaseConfig):
         self._mup_base_shape: dict | None = None
 
         self.trainable_params = num_parameters(GPT_Scales(self.model_config), requires_grad=True)
+        # TODO: fix parse_devices to be more strict
+        # Right now, the yaml number overrides actual available resource leading to incorrect calc.
         self.devices = parse_devices(self.devices)
 
         # check for max batch size allowed
