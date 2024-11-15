@@ -93,6 +93,44 @@ WARMSTARTING_MAP = {
         warm_type="clone",
         mirror=True,
     ),
+
+    # layer-wise influence
+    "shrink_input_snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="input",  # `snp_zeros` + mup only on input layer
+    ),
+    "shrink_hidden_snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
+    ),
+    "shrink_readout_snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="readout",  # `snp_zeros` + mup only on readout layer
+    ),
+    "shrink_input_snp_zeros": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=False,
+        active_layer="input",  # `snp_zeros` + mup only on input layer
+    ),
+    "shrink_hidden_snp_zeros": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=False,
+        active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
+    ),
+    "shrink_readout_snp_zeros": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=False,
+        active_layer="readout",  # `snp_zeros` + mup only on readout layer
+    ),
 }
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 
