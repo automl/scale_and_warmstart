@@ -56,6 +56,52 @@ def _check_warmstart_dicts(base: dict, target: dict) -> None:
         "The keys of the base and target models must match."
 
 
+def _is_active_layer(layer: str, active_layer: str) -> bool:
+    """Checks if the layer is the active layer.
+
+    Args:
+        layer: The layer to check.
+        active_layer: The active layer.
+
+    Returns:
+        Whether the layer is the active layer.
+    """
+    if active_layer is None:
+        return True
+    # if active_layer is specified and not None
+    if active_layer == "input" and "wte" in layer.lower():
+        return True
+    if active_layer == "hidden" and "h." in layer.lower():
+        return True
+    if active_layer == "readout" and "lm_head" in layer.lower():
+        return True
+    return False
+
+
+def _apply_shrinking(
+    target_layer: torch.Tensor,
+    target_weight: torch.Tensor,
+    shrinking_factor: float,
+    active_layer: str = None,
+) -> torch.Tensor:
+    """Shrinks the target tensor by a factor if part of the `active_layer` specified.
+
+    If active_layer is None, the function shrinks all the weights by the factor.
+    If active_layer is specified, the function shrinks only the weights of that layer.
+
+    Args:
+        base: The base tensor.
+        target: The target tensor.
+        shrinking_factor: The factor to shrink the target tensor by.
+
+    Returns:
+        The shrunk target tensor.
+    """
+    if _is_active_layer(target_layer, active_layer):
+        return target_weight * shrinking_factor
+    return target_weight
+
+
 def _pad_tensors_to_zeros(base: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Pads the base tensor with zeros to match the shape of the target tensor.
     
@@ -176,7 +222,9 @@ def clone_base_to_target(
 
     for k in _target.keys():
         # Clone the base tensor to match the target tensor shape
-        _target[k] = _clone_tensor_mirror(base[k], _target[k]) if mirror else _clone_tensor(base[k], _target[k])
+        _target[k] = _clone_tensor_mirror(
+            base[k], _target[k]
+        ) if mirror else _clone_tensor(base[k], _target[k])
 
     if retain_type:
         if isinstance(target, torch.nn.Module):
@@ -222,6 +270,7 @@ def pad_zeros_model(
             target.load_state_dict(_target)
         else:
             target = _target
+        return target
     else:
         return _target
 
@@ -314,6 +363,7 @@ def shrink_and_perturb(
     perturbation_sigma: float = 0.1,
     mup_init: bool = False,
     retain_type: bool = True,
+    active_layer: str = None,
     **kwargs,
 ) -> torch.nn.Module | dict:
     """Shrinks the target model and perturbs it.
@@ -334,6 +384,10 @@ def shrink_and_perturb(
         perturbation_sigma (float): The standard deviation of the perturbation.
         mup_init (bool): Whether to use μP initialization instead of zeros.
         retain_type (bool): Whether to retain the type of the target model.
+        active_layer (str): The layer to apply the warmstarting to.
+            If not None, the chosen layer will be the only one to be warmstarted and other will 
+            receive the standard initialization specified by the routine.
+            Can be ["input", "hidden", "readout"].
     
     Returns:
         torch.nn.Module | dict: The warmstarted target model.
@@ -354,7 +408,8 @@ def shrink_and_perturb(
         target_state_dict = _target
 
     for k, v in target_state_dict.items():
-        v_shrunk = v * shrinking_factor
+        v_shrunk = _apply_shrinking(k, v, shrinking_factor, active_layer)
+        # v_shrunk = v * shrinking_factor
 
         if mup_init:
             # Use the μP-initialized weights as the perturbation, assuming the `target` is from μP

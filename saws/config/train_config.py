@@ -246,6 +246,7 @@ class TrainConfig(BaseConfig):
     load_state_path: Path | None = None
     """Path to load checkpoint, random states, etc. for continued training.
     Equivalent to `load_dir` in `Checkpointer`.
+    If run exists, and this is None, starts training from scratch.
     """
     save_state_path: Path | None = None
     """Path to save checkpoint, random states, etc. for continued training.
