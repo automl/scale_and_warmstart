@@ -19,6 +19,7 @@ from torch.utils.data import DataLoader
 from saws.config.data_config import DataHandler
 from saws.config.train_config import TrainConfig
 from saws.config.warmstart_config import WarmstartConfig
+from saws.lr_schedule import LRScheduler
 from saws.model import GPT_Scales, file_data_share, initialize_weights
 from saws.tblog_utils import load_tb, create_res_recursive
 from saws.checkpointer import CheckpointManager
@@ -154,7 +155,7 @@ def init_state(
     states: Dict[str, Any] = {
         "train_tokens": 0,
         "train_steps": 0,
-        "torch_scheduler": train_args.lr_scheduler.scheduler,
+        "lr_scheduler": None,
     }
     states["model"] = GPT_Scales(train_args.model_config, mup_init=mup_base_shape is not None)
 
@@ -173,15 +174,12 @@ def init_state(
         init_type=train_args.weight_init_type,
     )
 
-    if train_args.lr_scheduler is None:
-        raise ValueError("Please provide an appropriate learning rate configuration.")
-
     # TODO: how to init model weights correctly
     if train_args.mup_base_shape:
         fabric.print("Using MuP Optimizer")
         states["optimizer"] = MuAdamW(
             states["model"].parameters(),
-            lr=train_args.lr_scheduler.init_lr,
+            lr=train_args.max_lr,
             weight_decay=train_args.true_weight_decay,
             betas=(train_args.adam_beta_1, train_args.adam_beta_2),
             eps=train_args.adam_eps,
@@ -189,7 +187,7 @@ def init_state(
     else:
         states["optimizer"] = torch.optim.AdamW(
             states["model"].parameters(),
-            lr=train_args.lr_scheduler.init_lr,
+            lr=train_args.max_lr,
             weight_decay=train_args.true_weight_decay,
             betas=(train_args.adam_beta_1, train_args.adam_beta_2),
             eps=train_args.adam_eps,
@@ -197,7 +195,10 @@ def init_state(
 
     states["model"] = fabric.setup_module(states["model"])
     states["optimizer"] = fabric.setup_optimizers(states["optimizer"])
-
+    states["lr_scheduler"] = train_args.lr_scheduler = LRScheduler(
+        optimizer=states["optimizer"],
+        **train_args.lr_scheduler_args,
+    )
     if train_args.save_state_path is None:
         train_args.save_state_path = out_dir
 
@@ -290,14 +291,14 @@ def train(
     start = time.time()
     for _ in islice(train_iterator, 0, data_loader_steps_elapsed):
         pass
-    print(f"\n\nTime taken to resume (if applicable) the dataloader: {time.time() - start}\n\n")
+    fabric.print(f"\n\nTime taken to resume (if applicable) the dataloader: {time.time() - start}\n\n")
     #######################################################
 
     # main training loop
-    for batch in train_iterator:
+    for _idx, batch in enumerate(train_iterator):
         is_accumulating = ((loop_iters + 1) % accumulation_iters) != 0
 
-        if states["train_steps"] + 1 >= train_args.train_steps:
+        if states["train_steps"] + 1 == train_args.train_steps:
             last_step = True
 
         if loop_iters == 0:
@@ -361,7 +362,7 @@ def train(
             device_running_loss += loss.item() / accumulation_iters
 
         if accumulation_iters > 1 or fabric.world_size > 1:
-            print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
+            fabric.print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
 
         if not is_accumulating:
             if train_args.clip_max_norm is not None or train_args.clip_max_val is not None:
@@ -386,8 +387,7 @@ def train(
             states["optimizer"].step()
             logger.optimizer_stats(step=states["train_steps"], optimizer=states["optimizer"])
             states["optimizer"].zero_grad()
-
-            train_args.lr_scheduler.step(steps=states["train_steps"] + 1, optimizer=states["optimizer"])
+            states["lr_scheduler"].step()
             end_time = time.time()
 
             total_batch_time = fabric.all_reduce(torch.tensor(end_time - start_time), reduce_op="mean")
@@ -404,6 +404,7 @@ def train(
                 f"Train Step {states['train_steps']} - Tokens {states['train_tokens']} - Total Loss {loss.item()}"
                 f" - Current Throughput {current_throughput} - Avg Throughput {avg_throughput}"
             )
+            # main increment to step counter
             states["train_steps"] += 1
             # adds all the tokens processed in the current step from the effective batch size
             states["train_tokens"] += tokens_per_minibatch_step
@@ -411,6 +412,7 @@ def train(
             device_running_loss = 0
             loop_iters = 0
             if last_step is True:
+                # NOTE: main flag to exit the loop over the entire training dataset
                 exit_loop = True
         else:
             loop_iters += 1
@@ -433,7 +435,7 @@ def train(
 
         # checkpoint saving, accounting for gradient accumulation
         if not is_accumulating:
-            states["torch_scheduler"] = train_args.lr_scheduler.scheduler
+            states["lr_scheduler"] = train_args.lr_scheduler
             ckpt_manager.save_checkpoint(
                 state=states,
                 train_step=states["train_steps"],

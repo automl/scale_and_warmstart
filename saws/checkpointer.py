@@ -64,24 +64,24 @@ class CheckpointManager:
         self.save_last_k = save_last_k  # TODO: add feature
         self.save_weights_only = save_weights_only  # TODO: add feature
         self.save_step_list = save_step_list  # TODO: add feature
-        
+
         self.strict_load = strict_load
 
         assert bool(
             self.save_every_k or self.save_top_k or self.save_last_k or self.save_step_list
         ) != bool(self.update_every_k), "Cannot both save update last checkpoint while saving new!"
-        
+
     def _extract_checkpoint_id(self, filename) -> int | None:
         pattern = rf'^{re.escape(self.base_name)}(_(\d+))?{re.escape(self.extension)}$'
         match = re.match(pattern, filename)
-        
+
         if match:
             # If there's a number, return it as an integer, otherwise return -1
             return int(match.group(2)) if match.group(2) else -1
         else:
             # Return None if the filename doesn't match the pattern at all
             return None
-    
+
     def _list_available_checkpoints(self) -> dict[int, Path]:
         assert self.load_dir.exists(), f"Checkpoint directory {self.load_dir} does not exist."
         checkpoints = list(self.load_dir.glob(f"{self.base_name}*{self.extension}"))
@@ -154,10 +154,6 @@ class CheckpointManager:
             # if train_step is provided, load the checkpoint with the corresponding step, if present
             available_checkpoints = self._list_available_checkpoints()
             checkpoint_name = available_checkpoints.get(train_step, None)
-            # _checkpoints = [
-            #     ckpt for ckpt in self._list_available_checkpoints() if train_step in ckpt
-            # ]
-            # checkpoint_name = _checkpoints[0] if _checkpoints else None
         if checkpoint_name is None:
             raise FileNotFoundError(f"No checkpoint found in {self.load_dir}")
         self.fabric.print(f"Loading state from {str(self.load_dir)} with {checkpoint_name}")
