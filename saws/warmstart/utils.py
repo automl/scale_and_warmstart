@@ -78,11 +78,39 @@ def _is_active_layer(layer: str, active_layer: str) -> bool:
     return False
 
 
+def _target_with_base_masked(
+    base: torch.Size,
+    target: torch.Size,
+    mask_base: bool=False
+) -> torch.Tensor:
+    """Returns a masked target tensor with the base tensor shapes set to 0 and rest to 1.
+    
+    Args:
+        base: torch.Size, The base tensor shape.    
+        target: torch.Size, The target tensor shape.
+        mask_base: bool, Whether to mask the base tensor before applying shrink-and-perturb.
+
+    Returns:
+        torch.Tensor: The masked target tensor containing 0s and 1s.
+    """
+    _mask = torch.ones(target)  # .to(target.device)
+    if not mask_base:
+        return _mask
+    if len(base) == 1:
+        _mask[:base[0]] = 0
+    elif len(base) == 2:
+        _mask[:base[0], :base[1]] = 0
+    else:
+        raise NotImplementedError("Masking for tensors with more than 2 dimensions is not yet supported.")
+    return _mask
+
+
 def _apply_shrinking(
     target_layer: torch.Tensor,
     target_weight: torch.Tensor,
     shrinking_factor: float,
     active_layer: str = None,
+    base_mask: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Shrinks the target tensor by a factor if part of the `active_layer` specified.
 
@@ -93,12 +121,21 @@ def _apply_shrinking(
         base: The base tensor.
         target: The target tensor.
         shrinking_factor: The factor to shrink the target tensor by.
+        active_layer: The layer to apply the shrinking to.
+        base_mask: The mask to apply to the base tensor.
 
     Returns:
         The shrunk target tensor.
     """
+    shrinking_scaling_matrix = torch.ones_like(target_weight) * shrinking_factor
+
+    if base_mask is not None:
+        shrinking_scaling_matrix = shrinking_scaling_matrix * base_mask
+        # important to set 1 to not shrink the masked weights
+        shrinking_scaling_matrix[shrinking_scaling_matrix == 0] = 1
+
     if _is_active_layer(target_layer, active_layer):
-        return target_weight * shrinking_factor
+        return target_weight * shrinking_scaling_matrix
     return target_weight
 
 
@@ -364,6 +401,7 @@ def shrink_and_perturb(
     mup_init: bool = False,
     retain_type: bool = True,
     active_layer: str = None,
+    mask_base: bool = False,
     **kwargs,
 ) -> torch.nn.Module | dict:
     """Shrinks the target model and perturbs it.
@@ -388,6 +426,7 @@ def shrink_and_perturb(
             If not None, the chosen layer will be the only one to be warmstarted and other will 
             receive the standard initialization specified by the routine.
             Can be ["input", "hidden", "readout"].
+        mask_base (bool): Whether to mask the base model before applying shrink-and-perturb.
     
     Returns:
         torch.nn.Module | dict: The warmstarted target model.
@@ -408,8 +447,12 @@ def shrink_and_perturb(
         target_state_dict = _target
 
     for k, v in target_state_dict.items():
-        v_shrunk = _apply_shrinking(k, v, shrinking_factor, active_layer)
-        # v_shrunk = v * shrinking_factor
+        # generate a potential mask for the base tensor
+        _base_mask = _target_with_base_masked(
+            base[k].shape, v.shape, mask_base
+        ).to(v.device)
+        # apply shrinking to each tensor
+        v_shrunk = _apply_shrinking(k, v, shrinking_factor, active_layer, _base_mask)
 
         if mup_init:
             # Use the μP-initialized weights as the perturbation, assuming the `target` is from μP
@@ -420,8 +463,7 @@ def shrink_and_perturb(
             )
         else:
             perturbation = torch.normal(0, perturbation_sigma, v.shape).to(v.device)
-
-        target_state_dict[k] = v_shrunk + perturbation
+        target_state_dict[k] = v_shrunk + (perturbation * _base_mask)
 
     if retain_type:
         if isinstance(target, torch.nn.Module):
