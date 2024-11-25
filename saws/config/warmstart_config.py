@@ -131,6 +131,42 @@ WARMSTARTING_MAP = {
         mup_init=False,
         active_layer="readout",  # `snp_zeros` + mup only on readout layer
     ),
+
+    # base masking
+    "snp_clone_with_mup_mask": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        mirror=False,
+        mask_base=True,
+    ),
+    "snp_zeros_with_mup_mask": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        mask_base=True,
+    ),
+    "shrink_input_snp_zeros_with_mup_mask": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="input",
+        mask_base=True,
+    ),
+    "shrink_hidden_snp_zeros_with_mup_mask": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="hidden",
+        mask_base=True,
+    ),
+    "shrink_readout_snp_zeros_with_mup_mask": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="readout",
+        mask_base=True,
+    ),
 }
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 
@@ -157,7 +193,7 @@ class WarmstartConfig:
             assert self.base_model_path, "Base model path must be provided for warmstarting."
             assert Path(self.base_model_path).exists(), \
                 f"Base model path {self.base_model_path} does not exist."
-        self.base_model_path = Path(self.base_model_path)
+        self.base_model_path = Path(self.base_model_path) if self.base_model_path else None
 
     def warmer(self) -> partial:
         return partial(
