@@ -17,6 +17,7 @@ class LRScheduler(_LRScheduler):
         self,
         optimizer: Optimizer,
         max_steps: int,
+        min_lr: float | None = None,
         warmup_fraction: Optional[float] = 0.,
         scheduler_type: Literal["constant", "cosine", "linear"] = "constant",
         scheduler_args: Optional[Dict] = None,
@@ -29,7 +30,9 @@ class LRScheduler(_LRScheduler):
         """ Learning Rate Scheduler
 
         Args:
+            optimizer (Optimizer): Optimizer to be used.
             max_steps (int): Maximum number of steps.
+            min_lr (float, optional): Minimum learning rate. Defaults to None.
             scheduler_type (str, optional): Type of scheduler. Defaults to 'constant'
             scheduler_args (Dict, optional): Arguments for the scheduler. Defaults to None.
             scheduler_lr_decay_factor (float, optional): Defaults to None
@@ -40,6 +43,7 @@ class LRScheduler(_LRScheduler):
             cooldown_type (str, optional): Type of cooldown. Defaults to "linear"
             cooldown_lr_decay_factor (float, optional): Defaults to None.
         """
+        self.min_lr = min_lr or 0.0
         self.scheduler_type = scheduler_type
         self.scheduler_args = scheduler_args or {}
         self.warmup_fraction = (warmup_fraction or 0.)  # handles None
@@ -77,12 +81,16 @@ class LRScheduler(_LRScheduler):
                 if scheduler_type != "constant"
                 else self.middle_lr_start[-1]
             )
+            # Clip values to self.min_lr if it is provided
+            self.middle_lr_end[-1] = max(self.middle_lr_end[-1], self.min_lr)
             self.cooldown_lr_start.append(self.middle_lr_end[-1])
             self.cooldown_lr_end.append(
                 self.cooldown_lr_decay_factor * self.cooldown_lr_start[-1]
                 if self.cooldown_type != "constant"
                 else self.cooldown_lr_start[-1]
             )
+            # Clip values to self.min_lr if it is provided
+            self.cooldown_lr_end[-1] = max(self.cooldown_lr_end[-1], self.min_lr)
         super().__init__(optimizer, last_epoch)
     # end of init
 
@@ -105,7 +113,7 @@ class LRScheduler(_LRScheduler):
                 for _i, _ in enumerate(self.middle_lr_end)
             ]
         elif self.cooldown_type == 'sqrt':
-            # TODO: verify implementation wrt https://arxiv.org/abs/2405.18392
+            # Implementation wrt https://arxiv.org/abs/2405.18392
             # and https://github.com/epfml/schedules-and-scaling/blob/main/src/optim/utils.py#L55
             lrs = [
                 self.middle_lr_end[_i] + (self.cooldown_lr_end[_i] - self.middle_lr_end[_i]) * math.sqrt(cooldown_progress)
