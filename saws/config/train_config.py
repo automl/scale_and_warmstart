@@ -18,7 +18,7 @@ from saws.config.data_config import DataHandler, preprocess_wikitext
 from saws.config.eval_config import EvalHandler
 from saws.config.log_args import LoggingArgs
 from saws.config.warmstart_config import WarmstartConfig as WarmstartConfig
-from saws.lr_utils import LRScheduler
+from saws.lr_schedule import LRScheduler
 from saws.model import GPT_Scales
 
 
@@ -181,18 +181,20 @@ class TrainConfig(BaseConfig):
     """Model weight initialization."""
 
     # LR scheduler
-    cooldown_fraction: float | None = None
+    min_lr: float = 0.
+    """Minimum learning rate that the scheduler is bounded to."""
+    warmup_fraction:  float | None = None
     """Fraction of steps to cooldown schedule."""
-    warmup_fraction: float | None = None
-    """Fraction of steps in the warmup schedule."""
-    cooldown_type: str = "linear"
-    """When cooldown to min_lr is needed, this should be set to true."""
-    min_lr: float = 0.0
-    """`min_lr` the scheduler can reach."""
-    torch_scheduler: str | None = None
-    """Torch type scheduler defined in a string."""
-    torch_scheduler_args: dict | None = None
+    scheduler_type: Literal["constant", "cosine", "linear"] = "constant"
+    """Type of scheduler for the `middle` section, that is, between the warmup and cooldown."""
+    scheduler_args: dict | None = None
     """All torch scheduler arguments."""
+    scheduler_lr_decay_factor:  float | None = None
+    """Fraction of steps to cooldown schedule."""
+    cooldown_fraction:  float | None = None
+    """Fraction of steps to cooldown schedule."""
+    cooldown_type: Literal["linear"] = "linear"
+    cooldown_lr_decay_factor: float = 0.
 
     # training length
     max_train_steps: int | None = None
@@ -356,6 +358,18 @@ class TrainConfig(BaseConfig):
             deepseek_hparams=self.deepseek_hparams,
         )
 
+        # Create LR scheduler args
+        self.lr_scheduler_args = dict(
+            max_steps=self.train_steps,
+            warmup_fraction=self.warmup_fraction,
+            scheduler_type=self.scheduler_type,
+            scheduler_args=self.scheduler_args,
+            scheduler_lr_decay_factor=self.scheduler_lr_decay_factor,
+            cooldown_fraction=self.cooldown_fraction,
+            cooldown_type=self.cooldown_type,
+            cooldown_lr_decay_factor=self.cooldown_lr_decay_factor
+        )
+
         # Adjust checkpoint setting
         if self.save_total_k is not None:
             # override the save_every_k and update_every_k
@@ -364,17 +378,6 @@ class TrainConfig(BaseConfig):
 
         if self.max_lr is None:
             raise ValueError("`max_lr` should not be `None`")
-
-        self.lr_scheduler = LRScheduler(
-            max_steps=self.train_steps,
-            max_lr=self.max_lr,
-            min_lr=self.min_lr,
-            warmup_frac=self.warmup_fraction,
-            cool_down_frac=self.cooldown_fraction,
-            cooldown_type=self.cooldown_type,
-            torch_scheduler=self.torch_scheduler,
-            torch_scheduler_args=self.torch_scheduler_args,
-        )
 
         self.tracked_metrics = {} if self.tracked_metrics is None else self.tracked_metrics
 
@@ -396,8 +399,9 @@ class TrainConfig(BaseConfig):
 
     @property
     def true_weight_decay(self) -> float:
+        # TODO: account for optimizer groups?
         if self.independent_wd:
-            return self.weight_decay / self.lr_scheduler.max_lr
+            return self.weight_decay / self.max_lr
         return self.weight_decay
 
     @property
@@ -462,49 +466,4 @@ class PipelineConfig(BaseConfig):
 
 
 if __name__ == "__main__":
-    conf = TrainConfig(
-        max_lr=0.001,
-        micro_batch_size=1,
-        block_size=1028,
-        weight_decay=0.001,
-        max_val_steps=2,
-        model_config_path=Path(
-            "/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/examples/model.yaml"
-        ),
-        max_train_steps=200,
-    )
-    conf.write_yaml(
-        output_dir=Path("/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/examples/output")
-    )
-    data_handler = DataHandler(
-        hf_dataset_id="wikitext",
-        hf_data_subset_name="wikitext-103-v1",
-        tokenizer_repo_id="openai-community/gpt2",
-        preprocess_fn=preprocess_wikitext,
-        force_overwrite=False,
-        force_splits=True,
-        subsample_index=0,
-    )
-    data_handler.load_data_loaders()
-    config = TrainConfig.from_path(
-        path=Path("/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/examples/output")
-    )
-    print(config)
-
-    c = PipelineConfig(
-        data_config_path=Path(
-            "/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/data/binaries/wikitext/wikitext-2-v1/DataHandler.yaml"
-        ),
-        train_config_path=Path(
-            "/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/examples/output/TrainConfig.yaml"
-        ),
-        eval_config_path=Path(
-            "/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/examples/output/evaluate/EvalHandler.yaml"
-        ),
-    )
-    print(c)
-
-    c.write_yaml(Path("/home/samir/Desktop/Projects/HiWi-AutoML/Thesis/scaling_all_the_way/examples/output"))
-
-# class PipelineConfig:
-#     def __init__(self, DataConfig, TrainConfig, EvalConfig):
+    pass
