@@ -16,9 +16,7 @@ class LRScheduler(_LRScheduler):
     def __init__(
         self,
         optimizer: Optimizer,
-        # max_lr: float,
         max_steps: int,
-        # min_lr: float = 0.,
         warmup_fraction: Optional[float] = 0.,
         scheduler_type: Literal["constant", "cosine", "linear"] = "constant",
         scheduler_args: Optional[Dict] = None,
@@ -31,9 +29,7 @@ class LRScheduler(_LRScheduler):
         """ Learning Rate Scheduler
 
         Args:
-            max_lr (float): Maximum learning rate.
             max_steps (int): Maximum number of steps.
-            min_lr (float, optional): Minimum learning rate. Defaults to 0.
             scheduler_type (str, optional): Type of scheduler. Defaults to 'constant'
             scheduler_args (Dict, optional): Arguments for the scheduler. Defaults to None.
             scheduler_lr_decay_factor (float, optional): Defaults to None
@@ -44,8 +40,6 @@ class LRScheduler(_LRScheduler):
             cooldown_type (str, optional): Type of cooldown. Defaults to "linear"
             cooldown_lr_decay_factor (float, optional): Defaults to None.
         """
-        # self.max_lr = max_lr
-        # self.min_lr = min_lr
         self.scheduler_type = scheduler_type
         self.scheduler_args = scheduler_args or {}
         self.warmup_fraction = (warmup_fraction or 0.)  # handles None
@@ -96,7 +90,6 @@ class LRScheduler(_LRScheduler):
         """Calculate LR during warmup phase"""
         lrs = [
             _lr * (current_step / self.n_warmup)
-            # for base_lr in self.base_lrs
             for _lr in self.middle_lr_start
         ]
         fabric.print(f"Warmup LRs #{current_step}: {lrs}")
