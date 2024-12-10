@@ -298,7 +298,8 @@ def train(
     for _idx, batch in enumerate(train_iterator):
         is_accumulating = ((loop_iters + 1) % accumulation_iters) != 0
 
-        if states["train_steps"] + 1 == train_args.train_steps:
+        if (states["train_steps"] + 1 == train_args.train_steps or
+                states["train_steps"] + 1 == train_args.early_stopping_train_steps):
             last_step = True
 
         if loop_iters == 0:
