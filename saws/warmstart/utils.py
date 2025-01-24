@@ -105,6 +105,41 @@ def _target_with_base_masked(
     return _mask
 
 
+def _get_shrinking_factor(
+    base: torch.Size,
+    target: torch.Size,
+    layer: str,
+    active_layer: str = None,
+) -> float:
+    shrinking_factor = ...
+    if not _is_active_layer(layer, active_layer):
+        return 1.0
+    # calculate scaling factor given layer
+    if len(base) == 1:
+        # for 1-D tensors across all layers
+        scaling_factor = target[0] / base[0]
+        shrinking_factor = 1 / scaling_factor
+    elif len(base) == 2 and (
+        _is_active_layer(layer, "input") or _is_active_layer(layer, "readout")
+    ):
+        # for 2-D embedding and unembedding layers
+        if base[0] == target[0] and base[1] != target[1]:
+            scaling_factor = target[1] / base[1]
+        elif base[0] != target[0] and base[1] == target[1]:
+            scaling_factor = target[0] / base[0]
+        else:
+            raise ValueError("Input and readout layers must have one dimension matching.")
+        shrinking_factor = 1 / scaling_factor
+    elif len(base) == 2 and _is_active_layer(layer, "hidden"):
+        # for 2-D hidden layers (attention layers + MLP projections)
+        scaling_factor = target[-1] / base[-1]
+        shrinking_factor = 1 / math.sqrt(scaling_factor)
+    else:
+        raise NotImplementedError("More than 2 dimensionsal tensors is not yet supported.")    
+
+    return shrinking_factor
+
+
 def _apply_shrinking(
     target_layer: torch.Tensor,
     target_weight: torch.Tensor,
@@ -396,7 +431,7 @@ def shrink_and_perturb(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     warm_type: str = "slice",
-    shrinking_factor: float = 0.4,
+    shrinking_factor: float | str = 0.4,
     perturbation_sigma: float = 0.1,
     mup_init: bool = False,
     retain_type: bool = True,
@@ -418,7 +453,8 @@ def shrink_and_perturb(
         base (torch.nn.Module | dict): The base model or state_dict.
         target (torch.nn.Module | dict): The target model or state_dict.
         warm_type (str): The warmstarting type to apply to the target model.
-        shrinking_factor (float): The factor to shrink the target model by.
+        shrinking_factor (float | str): The factor to shrink the target model by.
+            If 'str', check for "layer-wise", to apply dynamic shrinking factors
         perturbation_sigma (float): The standard deviation of the perturbation.
         mup_init (bool): Whether to use μP initialization instead of zeros.
         retain_type (bool): Whether to retain the type of the target model.
@@ -451,8 +487,16 @@ def shrink_and_perturb(
         _base_mask = _target_with_base_masked(
             base[k].shape, v.shape, mask_base
         ).to(v.device)
+        # get scaling factor for shrinking
+        if isinstance(shrinking_factor, str) and not shrinking_factor == "layer-wise":
+            raise ValueError(
+                f"Invalid str shrinking_factor: {shrinking_factor}. Try a float or \"layer-wise\"."
+            )
+        _shrinking_factor = _get_shrinking_factor(
+            base[k].shape, v.shape, k, active_layer
+        ) if isinstance(shrinking_factor, str) else shrinking_factor
         # apply shrinking to each tensor
-        v_shrunk = _apply_shrinking(k, v, shrinking_factor, active_layer, _base_mask)
+        v_shrunk = _apply_shrinking(k, v, _shrinking_factor, active_layer, _base_mask)
 
         if mup_init:
             # Use the μP-initialized weights as the perturbation, assuming the `target` is from μP
