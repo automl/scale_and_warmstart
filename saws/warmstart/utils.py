@@ -71,7 +71,7 @@ def _is_active_layer(layer: str, active_layer: str) -> bool:
     # if active_layer is specified and not None
     if active_layer == "input" and "wte" in layer.lower():
         return True
-    if active_layer == "hidden" and "h." in layer.lower():
+    if active_layer == "hidden" and (".h." in layer.lower() or "ln_f" in layer.lower()):
         return True
     if active_layer == "readout" and "lm_head" in layer.lower():
         return True
@@ -312,6 +312,7 @@ def pad_zeros_model(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     retain_type: bool = True,
+    active_layer: str = None,
     **kwargs,
 ) -> torch.nn.Module | dict:
     """ Pads the base model with zeros to match the shape of the target model.
@@ -334,6 +335,8 @@ def pad_zeros_model(
     _check_warmstart_dicts(base, _target)
 
     for k in _target.keys():
+        if not _is_active_layer(k, active_layer):
+            continue
         # Pad the base tensor with zeros to match the target tensor shape
         _target[k] = _pad_tensors_to_zeros(base[k], _target[k])
 
@@ -401,6 +404,7 @@ def slice_from_base_to_target(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     retain_type: bool = True,
+    active_layer: str = None,
     **kwargs,
 ) -> torch.nn.Module | dict:
     if isinstance(base, torch.nn.Module):
@@ -413,6 +417,8 @@ def slice_from_base_to_target(
     _check_warmstart_dicts(base, target_state_dict)
 
     for k in target_state_dict.keys():
+        if not _is_active_layer(k, active_layer):
+            continue
         # Pad zeros first
         target_state_dict[k] = _pad_tensors_to_zeros(base[k], target_state_dict[k])
         # Sample and fill
@@ -468,9 +474,9 @@ def shrink_and_perturb(
         torch.nn.Module | dict: The warmstarted target model.
     """
     if warm_type == "zeros":
-        _target = pad_zeros_model(base, target, retain_type=False)
+        _target = pad_zeros_model(base, target, retain_type=False, active_layer=active_layer)
     elif warm_type == "slice":
-        _target = slice_from_base_to_target(base, target, retain_type=False)
+        _target = slice_from_base_to_target(base, target, retain_type=False, active_layer=active_layer)
     elif warm_type == "clone":
         _mirror = kwargs["mirror"] if "mirror" in kwargs else False
         _target = clone_base_to_target(base, target, mirror=_mirror, retain_type=False)

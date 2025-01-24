@@ -131,6 +131,43 @@ WARMSTARTING_MAP = {
         mup_init=False,
         active_layer="readout",  # `snp_zeros` + mup only on readout layer
     ),
+    # layer-wise influence but for slice
+        "shrink_input_snp_slice_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=True,
+        active_layer="input",  # `snp_slice` + mup only on input layer
+    ),
+    "shrink_hidden_snp_slice_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=True,
+        active_layer="hidden",  # `snp_slice` + mup only on hidden layer
+    ),
+    "shrink_readout_snp_slice_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=True,
+        active_layer="readout",  # `snp_slice` + mup only on readout layer
+    ),
+    "shrink_input_snp_slice": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=False,
+        active_layer="input",  # `snp_slice` + mup only on input layer
+    ),
+    "shrink_hidden_snp_slice": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=False,
+        active_layer="hidden",  # `snp_slice` + mup only on hidden layer
+    ),
+    "shrink_readout_snp_slice": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=False,
+        active_layer="readout",  # `snp_slice` + mup only on readout layer
+    ),
 
     # base masking
     "snp_clone_with_mup_mask": partial(
