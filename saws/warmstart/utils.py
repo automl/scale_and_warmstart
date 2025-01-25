@@ -5,6 +5,10 @@ import re
 import torch
 
 
+DEFAULT_SHRINKING_FACTOR = 0.4  # from literature, TODO: cite here.
+DEFAULT_PERTURBATION_FACTOR = 0.1  # from literature, TODO: cite here.
+
+
 def split_architecture(keys):
     """Splits the architecture keys into layers and organizes them.
 
@@ -111,14 +115,15 @@ def _get_shrinking_factor(
     layer: str,
     active_layer: str = None,
 ) -> float:
-    shrinking_factor = ...
+    shrinking_factor_fn = lambda x: DEFAULT_SHRINKING_FACTOR-math.exp(-x+(1-0.9163))  # 0.9163 is where f cuts x-axis
     if not _is_active_layer(layer, active_layer):
         return 1.0
     # calculate scaling factor given layer
     if len(base) == 1:
         # for 1-D tensors across all layers
         scaling_factor = target[0] / base[0]
-        shrinking_factor = 1 / scaling_factor
+        # shrinking_factor = 1 / scaling_factor
+        shrinking_factor = shrinking_factor_fn(scaling_factor)
     elif len(base) == 2 and (
         _is_active_layer(layer, "input") or _is_active_layer(layer, "readout")
     ):
@@ -129,11 +134,13 @@ def _get_shrinking_factor(
             scaling_factor = target[0] / base[0]
         else:
             raise ValueError("Input and readout layers must have one dimension matching.")
-        shrinking_factor = 1 / scaling_factor
+        # shrinking_factor = 1 / scaling_factor
+        shrinking_factor = shrinking_factor_fn(scaling_factor)
     elif len(base) == 2 and _is_active_layer(layer, "hidden"):
         # for 2-D hidden layers (attention layers + MLP projections)
         scaling_factor = target[-1] / base[-1]
-        shrinking_factor = 1 / math.sqrt(scaling_factor)
+        # shrinking_factor = 1 / math.sqrt(scaling_factor)
+        shrinking_factor = shrinking_factor_fn(math.sqrt(scaling_factor))
     else:
         raise NotImplementedError("More than 2 dimensionsal tensors is not yet supported.")    
 
@@ -437,8 +444,8 @@ def shrink_and_perturb(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
     warm_type: str = "slice",
-    shrinking_factor: float | str = 0.4,
-    perturbation_sigma: float = 0.1,
+    shrinking_factor: float | str = DEFAULT_SHRINKING_FACTOR,
+    perturbation_sigma: float = DEFAULT_PERTURBATION_FACTOR,
     mup_init: bool = False,
     retain_type: bool = True,
     active_layer: str = None,
