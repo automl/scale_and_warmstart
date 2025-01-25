@@ -115,7 +115,7 @@ def _get_shrinking_factor(
     layer: str,
     active_layer: str = None,
 ) -> float:
-    shrinking_factor_fn = lambda x: DEFAULT_SHRINKING_FACTOR-math.exp(-x+(1-0.9163))  # 0.9163 is where f cuts x-axis
+    shrinking_factor_fn = lambda x: DEFAULT_SHRINKING_FACTOR-math.exp(-x+(1-0.9163)) 
     if not _is_active_layer(layer, active_layer):
         return 1.0
     # calculate scaling factor given layer
