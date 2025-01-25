@@ -94,6 +94,57 @@ WARMSTARTING_MAP = {
         mirror=True,
     ),
 
+    # dynamic layer-wise shrinking
+    "dynamic_layer_wise_shrinking": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        shrinking_factor="layer-wise",  # dynamic layer-wise shrinking factors selected
+        active_layer=None,
+    ),
+    # WS snp zeros with mup only on hidden layer (attention)
+    "snp_zeros_with_mup_hidden": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
+    ),
+    # WS snp zeros with mup only on embedding layer
+    "snp_zeros_with_mup_embedding": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="input",  # `snp_zeros` + mup only on embedding layer
+    ),
+    # WS snp zeros with mup only on unembedding layer
+    "snp_zeros_with_mup_readout": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="readout",  # `snp_zeros` + mup only on unembedding layer
+    ),
+    # snp without shrinking
+    "snp_zeros_with_mup_no_shrink": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        shrinking_factor=1,
+    ),
+    # Net2Net
+    "net2net": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=False,
+        shrinking_factor=1,
+    ),
+    # WS slicing with no-shrink snp
+    "snp_slice_with_mup_no_shrink": partial(
+        shrink_and_perturb,
+        warm_type="slice",
+        mup_init=True,
+        shrinking_factor=1,
+    ),
+
     # layer-wise influence
     "shrink_input_snp_zeros_with_mup": partial(
         shrink_and_perturb,

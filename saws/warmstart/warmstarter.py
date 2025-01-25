@@ -51,5 +51,6 @@ class Warmstarter:
         if not self.warmstart_config.retain_optimizer:
             # Load the states only if the optimizer is to be retained
             del _states["optimizer"]
-            del _states["torch_scheduler"]
+            if "torch_scheduler" in _states:
+                del _states["torch_scheduler"]
         return _states
