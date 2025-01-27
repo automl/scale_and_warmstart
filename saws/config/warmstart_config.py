@@ -193,6 +193,20 @@ WARMSTARTING_MAP = {
         warm_type="zeros",
         mup_init=False,
         perturbation_sigma=0,
+    ),    
+    "snp_zeros_with_mup_no_perturb_embedding": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=False,
+        perturbation_sigma=0,
+        active_layer="input",
+    ),    
+    "snp_zeros_with_mup_no_perturb_hidden": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=False,
+        perturbation_sigma=0,
+        active_layer="hidden",
     ),
     # SNP zeros with no perturbation only for un-embedding layer
     "snp_zeros_with_mup_no_perturb_readout": partial(
@@ -233,6 +247,46 @@ WARMSTARTING_MAP = {
         perturbation_sigma=0,
         active_layer="readout",
     ),
+    "snp_clone_with_mup_no_shrink": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        shrinking_factor=1,
+    ),
+    "snp_clone_with_mup_no_perturb": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=False,
+        perturbation_sigma=0,
+    ),
+    "pad_clone": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        shrinking_factor=1,
+        mup_init=False,
+        perturbation_sigma=0,
+    ),
+    "snp_clone_with_mup_no_perturb_embedding": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=False,
+        perturbation_sigma=0,
+        active_layer="input",
+    ),    
+    "snp_clone_with_mup_no_perturb_hidden": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=False,
+        perturbation_sigma=0,
+        active_layer="hidden",
+    ),    
+    "snp_clone_with_mup_no_perturb_readout": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=False,
+        perturbation_sigma=0,
+        active_layer="readout",
+    ),    
 
 
     ######################
