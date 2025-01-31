@@ -42,14 +42,3 @@ Install this repo from the base directory:
 ```bash
 poetry install
 ```
-
-## Use pre-commit maximally
-
-```bash
-pre-commit run --all-files
-```
-
----
----
----
-
