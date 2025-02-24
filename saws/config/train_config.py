@@ -381,6 +381,10 @@ class TrainConfig(BaseConfig):
                 devices=self.devices,
                 deepseek_hparams=self.deepseek_hparams,
             )
+            assert self.early_stopping_train_steps <= self.train_steps, (
+                f"Early stopping steps should not be more than the total training steps. "
+                f"Early stopping steps are {self.early_stopping_train_steps} and training steps are {self.train_steps}."
+            )
 
         # Create LR scheduler args
         self.lr_scheduler_args = dict(
