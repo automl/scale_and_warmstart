@@ -203,6 +203,13 @@ class TrainConfig(BaseConfig):
     """Used to calculate train_steps if train_steps not provided."""
     max_tokens: int | None = None
 
+    early_stopping_max_train_steps: int | None = None
+    """Number of training steps after which the training early stops."""
+    early_stopping_tokens_per_param: int | None = None
+    """Used to calculate early_stopping_train_steps if early_stopping_max_train_steps is not provided."""
+    early_stopping_max_tokens: int | None = None
+    """Number of tokens after which the training early stops."""
+
     # train details
     clip_max_norm: int | None = None
     clip_max_val: float | None = None
@@ -368,6 +375,27 @@ class TrainConfig(BaseConfig):
             devices=self.devices,
             deepseek_hparams=self.deepseek_hparams,
         )
+
+        if (self.early_stopping_max_train_steps is None and
+                self.early_stopping_max_tokens is None and
+                self.early_stopping_tokens_per_param is None):
+            self.early_stopping_train_steps = None
+        else:
+            self.early_stopping_train_steps = resolve_train_steps(
+                max_tokens=self.early_stopping_max_tokens,
+                max_train_steps=self.early_stopping_max_train_steps,
+                tokens_per_param=self.early_stopping_tokens_per_param,
+                micro_batch_size=self.micro_batch_size,
+                block_size=self.block_size,
+                trainable_params=self.trainable_params,
+                accumulation_iters=self.accumulation_iters,
+                devices=self.devices,
+                deepseek_hparams=self.deepseek_hparams,
+            )
+            assert self.early_stopping_train_steps <= self.train_steps, (
+                f"Early stopping steps should not be more than the total training steps. "
+                f"Early stopping steps are {self.early_stopping_train_steps} and training steps are {self.train_steps}."
+            )
 
         # Create LR scheduler args
         self.lr_scheduler_args = dict(
