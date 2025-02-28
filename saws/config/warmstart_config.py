@@ -11,9 +11,8 @@ from saws.warmstart.utils import (
     slice_from_base_to_target,
     shrink_and_perturb,
     zero_centered_mup_perturb,
-    hyperclone,
-    gpt2gpt,
 )
+from saws.warmstart.hyperclone import hyperclone
 
 WARMSTARTING_MAP = {
     # Adds 0 to the extra dimensions in the target model.
@@ -140,8 +139,6 @@ WARMSTARTING_MAP = {
         shrinking_factor=1,
         active_layer="hidden",
     ),
-<<<<<<< HEAD
-=======
     # snp without shrinking only for un-emdedding layer
     "snp_zeros_with_mup_no_shrink_readout": partial(
         shrink_and_perturb,
@@ -164,8 +161,6 @@ WARMSTARTING_MAP = {
         mup_init=True,
         shrinking_factor=1,
     ),
->>>>>>> e71a982dc31336f9492de35e06e7d0ae37a94e3a
-
     # WS with only pad zero
     "pad_zeros": partial(
         shrink_and_perturb,
@@ -291,7 +286,6 @@ WARMSTARTING_MAP = {
         mup_init=False,
         perturbation_sigma=0,
         active_layer="readout",
-<<<<<<< HEAD
         mask_base=True,
     ),
     # hypercloning TODO: only for testing, should be extended to snp
@@ -300,10 +294,7 @@ WARMSTARTING_MAP = {
     #     shrink_and_perturb, 
     #     warm_type="hyperclone"
     # ),
-    "gpt2gpt": gpt2gpt,  # TODO: only for testing, should be extended to snp
-=======
-    ),    
-
+}   
 
     ######################
     # # layer-wise influence
@@ -416,8 +407,8 @@ WARMSTARTING_MAP = {
     #     active_layer="readout",
     #     mask_base=True,
     # ),
->>>>>>> e71a982dc31336f9492de35e06e7d0ae37a94e3a
-}
+
+
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 
 
