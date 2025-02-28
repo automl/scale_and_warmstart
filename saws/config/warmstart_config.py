@@ -11,6 +11,8 @@ from saws.warmstart.utils import (
     slice_from_base_to_target,
     shrink_and_perturb,
     zero_centered_mup_perturb,
+    hyperclone,
+    gpt2gpt,
 )
 
 WARMSTARTING_MAP = {
@@ -131,43 +133,6 @@ WARMSTARTING_MAP = {
         mup_init=False,
         active_layer="readout",  # `snp_zeros` + mup only on readout layer
     ),
-    # layer-wise influence but for slice
-        "shrink_input_snp_slice_with_mup": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=True,
-        active_layer="input",  # `snp_slice` + mup only on input layer
-    ),
-    "shrink_hidden_snp_slice_with_mup": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=True,
-        active_layer="hidden",  # `snp_slice` + mup only on hidden layer
-    ),
-    "shrink_readout_snp_slice_with_mup": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=True,
-        active_layer="readout",  # `snp_slice` + mup only on readout layer
-    ),
-    "shrink_input_snp_slice": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=False,
-        active_layer="input",  # `snp_slice` + mup only on input layer
-    ),
-    "shrink_hidden_snp_slice": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=False,
-        active_layer="hidden",  # `snp_slice` + mup only on hidden layer
-    ),
-    "shrink_readout_snp_slice": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=False,
-        active_layer="readout",  # `snp_slice` + mup only on readout layer
-    ),
 
     # base masking
     "snp_clone_with_mup_mask": partial(
@@ -204,6 +169,13 @@ WARMSTARTING_MAP = {
         active_layer="readout",
         mask_base=True,
     ),
+    # hypercloning TODO: only for testing, should be extended to snp
+    "hyperclone": hyperclone,
+    # partial(
+    #     shrink_and_perturb, 
+    #     warm_type="hyperclone"
+    # ),
+    "gpt2gpt": gpt2gpt,  # TODO: only for testing, should be extended to snp
 }
 WARMSTARTING_OPTIONS = list(WARMSTARTING_MAP.keys())
 
