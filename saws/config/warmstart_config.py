@@ -290,32 +290,44 @@ WARMSTARTING_MAP = {
     ),
     # hypercloning TODO: only for testing, should be extended to snp
     "hyperclone": hyperclone,
-    # partial(
-    #     shrink_and_perturb, 
-    #     warm_type="hyperclone"
-    # ),
-}   
-
     ######################
     # # layer-wise influence
-    # "shrink_input_snp_zeros_with_mup": partial(
-    #     shrink_and_perturb,
-    #     warm_type="zeros",
-    #     mup_init=True,
-    #     active_layer="input",  # `snp_zeros` + mup only on input layer
-    # ),
-    # "shrink_hidden_snp_zeros_with_mup": partial(
-    #     shrink_and_perturb,
-    #     warm_type="zeros",
-    #     mup_init=True,
-    #     active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
-    # ),
-    # "shrink_readout_snp_zeros_with_mup": partial(
-    #     shrink_and_perturb,
-    #     warm_type="zeros",
-    #     mup_init=True,
-    #     active_layer="readout",  # `snp_zeros` + mup only on readout layer
-    # ),
+    "shrink_input_snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="input",  # `snp_zeros` + mup only on input layer
+    ),
+    "shrink_hidden_snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
+    ),
+    "shrink_readout_snp_zeros_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="readout",  # `snp_zeros` + mup only on readout layer
+    ),
+    "shrink_input_snp_clone_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        active_layer="input",  # `snp_clone` + mup only on input layer
+    ),
+    "shrink_hidden_snp_clone_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        active_layer="hidden",  # `snp_clone` + mup only on hidden layer
+    ),
+    "shrink_readout_snp_clone_with_mup": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        active_layer="readout",  # `snp_clone` + mup only on readout layer
+    ),
     # "shrink_input_snp_zeros": partial(
     #     shrink_and_perturb,
     #     warm_type="zeros",
