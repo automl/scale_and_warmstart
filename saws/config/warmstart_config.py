@@ -328,6 +328,7 @@ WARMSTARTING_MAP = {
         mup_init=True,
         active_layer="readout",  # `snp_clone` + mup only on readout layer
     ),
+}
     # "shrink_input_snp_zeros": partial(
     #     shrink_and_perturb,
     #     warm_type="zeros",
