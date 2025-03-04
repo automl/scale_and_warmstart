@@ -79,6 +79,8 @@ def _is_active_layer(layer: str, active_layer: str) -> bool:
         return True
     if active_layer == "readout" and "lm_head" in layer.lower():
         return True
+    if active_layer == "embeddings" and ("lm_head" in layer.lower() or "wte" in layer.lower()):
+        return True
     return False
 
 

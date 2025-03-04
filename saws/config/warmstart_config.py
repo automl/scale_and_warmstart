@@ -103,27 +103,7 @@ WARMSTARTING_MAP = {
     #     shrinking_factor="layer-wise",  # dynamic layer-wise shrinking factors selected
     #     active_layer=None,
     # ),
-    # WS snp zeros with mup only on hidden layer (attention)
-    "snp_zeros_with_mup_hidden": partial(
-        shrink_and_perturb,
-        warm_type="zeros",
-        mup_init=True,
-        active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
-    ),
-    # WS snp zeros with mup only on embedding layer
-    "snp_zeros_with_mup_embedding": partial(
-        shrink_and_perturb,
-        warm_type="zeros",
-        mup_init=True,
-        active_layer="input",  # `snp_zeros` + mup only on embedding layer
-    ),
-    # WS snp zeros with mup only on unembedding layer
-    "snp_zeros_with_mup_readout": partial(
-        shrink_and_perturb,
-        warm_type="zeros",
-        mup_init=True,
-        active_layer="readout",  # `snp_zeros` + mup only on unembedding layer
-    ),
+
     # snp without shrinking
     "snp_zeros_with_mup_no_shrink": partial(
         shrink_and_perturb,
@@ -290,43 +270,63 @@ WARMSTARTING_MAP = {
     ),
     # hypercloning TODO: only for testing, should be extended to snp
     "hyperclone": hyperclone,
-    ######################
+
+
+    ########################
     # # layer-wise influence
-    "shrink_input_snp_zeros_with_mup": partial(
-        shrink_and_perturb,
-        warm_type="zeros",
-        mup_init=True,
-        active_layer="input",  # `snp_zeros` + mup only on input layer
-    ),
-    "shrink_hidden_snp_zeros_with_mup": partial(
+
+    # WS snp zeros with mup only on hidden layer (attention)
+    "snp_zeros_with_mup_hidden": partial(
         shrink_and_perturb,
         warm_type="zeros",
         mup_init=True,
         active_layer="hidden",  # `snp_zeros` + mup only on hidden layer
     ),
-    "shrink_readout_snp_zeros_with_mup": partial(
+    # WS snp zeros with mup only on embedding layer
+    "snp_zeros_with_mup_embedding": partial(
         shrink_and_perturb,
         warm_type="zeros",
         mup_init=True,
-        active_layer="readout",  # `snp_zeros` + mup only on readout layer
+        active_layer="input",  # `snp_zeros` + mup only on embedding layer
     ),
-    "shrink_input_snp_clone_with_mup": partial(
+    # WS snp zeros with mup only on unembedding layer
+    "snp_zeros_with_mup_readout": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="readout",  # `snp_zeros` + mup only on unembedding layer
+    ),    
+    # WS snp zeros with mup only on embedding+unembedding layer
+    "snp_zeros_with_mup_no-hidden": partial(
+        shrink_and_perturb,
+        warm_type="zeros",
+        mup_init=True,
+        active_layer="embeddings",  # `snp_zeros` + mup only on embedding+unembedding layer
+    ),
+
+    "snp_clone_with_mup_input": partial(
         shrink_and_perturb,
         warm_type="clone",
         mup_init=True,
         active_layer="input",  # `snp_clone` + mup only on input layer
     ),
-    "shrink_hidden_snp_clone_with_mup": partial(
+    "snp_clone_with_mup_hidden": partial(
         shrink_and_perturb,
         warm_type="clone",
         mup_init=True,
         active_layer="hidden",  # `snp_clone` + mup only on hidden layer
     ),
-    "shrink_readout_snp_clone_with_mup": partial(
+    "snp_clone_with_mup_readout": partial(
         shrink_and_perturb,
         warm_type="clone",
         mup_init=True,
         active_layer="readout",  # `snp_clone` + mup only on readout layer
+    ),
+    "snp_clone_with_mup_no-hidden": partial(
+        shrink_and_perturb,
+        warm_type="clone",
+        mup_init=True,
+        active_layer="embeddings",  # `snp_zeros` + mup only on embedding+unembedding layer
     ),
 }
     # "shrink_input_snp_zeros": partial(
