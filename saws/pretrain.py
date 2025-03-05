@@ -266,7 +266,8 @@ def train(
     result: dict[str, int | list[float] | None] = {
         "train_steps": 0,
         "val_loss": None,
-        "train_loss": None
+        "train_loss": None,
+        "finished": False
     }
 
     loop_iters = 0
@@ -414,6 +415,7 @@ def train(
             loop_iters = 0
             if last_step is True:
                 # NOTE: main flag to exit the loop over the entire training dataset
+                result["finished"] = True
                 exit_loop = True
         else:
             loop_iters += 1
