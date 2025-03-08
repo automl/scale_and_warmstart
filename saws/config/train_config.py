@@ -323,7 +323,7 @@ class TrainConfig(BaseConfig):
         if self.max_micro_batch_size is not None and self.max_micro_batch_size < self.micro_batch_size:
             _total_batch_size = self.micro_batch_size * self.accumulation_iters  # the effective batch size
             micro_batch_size_candidate = self.max_micro_batch_size
-            while (_total_batch_size % (micro_batch_size_candidate * self.accumulation_iters * self.devices) != 0 ):
+            while (_total_batch_size % (micro_batch_size_candidate * self.accumulation_iters * self.devices) != 0 ) and micro_batch_size_candidate > 1:
                 # TODO: a harder check to see micro batch size value is not too low
                 # For max. GPU utilization, more sensible to increase _total_batch_size slightly
                 micro_batch_size_candidate -= 1

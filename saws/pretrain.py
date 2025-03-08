@@ -364,8 +364,7 @@ def train(
             fabric.backward(loss / accumulation_iters)
             device_running_loss += loss.item() / accumulation_iters
 
-        if accumulation_iters > 1 or fabric.world_size > 1:
-            print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
+        fabric.print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
 
 
         if not is_accumulating:
