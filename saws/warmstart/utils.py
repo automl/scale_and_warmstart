@@ -337,9 +337,12 @@ def pad_zeros_model(
     """
     if isinstance(base, torch.nn.Module):
         base = base.state_dict()
-    _target = deepcopy(target)
+
+    # Need explicit copying instead of a `deepcopy()` as it affects serialization during DDP
     if isinstance(target, torch.nn.Module):
-        _target = target.state_dict()
+        _target = {k: v.clone() for k, v in target.state_dict().items()}
+    else:
+        _target = {k: v.clone() for k, v in target.items()}
 
     _check_warmstart_dicts(base, _target)
 

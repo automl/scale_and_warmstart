@@ -51,8 +51,7 @@ class EvalHandler(BaseConfig):
         self.output_dir = self.model_dir / "evaluate"
         self.tokenizer_dir = Path(self.tokenizer_dir)
 
-    def evaluate(self) -> None:
-        fabric = L.Fabric(devices="auto", strategy="auto")
+    def evaluate(self, fabric: L.fabric) -> None:
         convert_and_evaluate(
             fabric=fabric,
             checkpoint_dir=self.model_dir,  # type: ignore
@@ -64,8 +63,9 @@ class EvalHandler(BaseConfig):
 
 
 if __name__ == "__main__":
+    fabric = L.Fabric(devices="auto", strategy="auto")
     eval_ = EvalHandler(
         model_dir=Path(__file__).parent.parent / "output",
         tokenizer_dir=Path(__file__).parent.parent / Path("data/tokenizers/openai-community/gpt2"),
     )
-    eval_.evaluate()
+    eval_.evaluate(fabric=fabric)

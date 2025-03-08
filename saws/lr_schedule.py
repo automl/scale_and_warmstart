@@ -9,12 +9,10 @@ from torch.optim.optimizer import Optimizer
 from torch.optim.lr_scheduler import _LRScheduler
 
 
-fabric = L.Fabric(devices="auto", strategy="auto")
-
-
 class LRScheduler(_LRScheduler):
     def __init__(
         self,
+        fabric: L.Fabric,
         optimizer: Optimizer,
         max_steps: int,
         min_lr: float | None = None,
@@ -43,6 +41,7 @@ class LRScheduler(_LRScheduler):
             cooldown_type (str, optional): Type of cooldown. Defaults to "linear"
             cooldown_lr_decay_factor (float, optional): Defaults to None.
         """
+        self.fabric = fabric
         self.min_lr = min_lr or 0.0
         self.scheduler_type = scheduler_type
         self.scheduler_args = scheduler_args or {}
@@ -100,7 +99,7 @@ class LRScheduler(_LRScheduler):
             _lr * (current_step / self.n_warmup)
             for _lr in self.middle_lr_start
         ]
-        fabric.print(f"Warmup LRs #{current_step}: {lrs}")
+        self.fabric.print(f"Warmup LRs #{current_step}: {lrs}")
         return lrs
 
     def _get_cooldown_lr(self, current_step: int) -> List[float]:
@@ -121,7 +120,7 @@ class LRScheduler(_LRScheduler):
             ]
         else:
             raise ValueError(f"Unsupported cooldown type: {self.cooldown_type}")
-        fabric.print(f"Cooldown LRs #{current_step}: {lrs}")
+        self.fabric.print(f"Cooldown LRs #{current_step}: {lrs}")
         return lrs
     
     def _get_schedule_lr(self, current_step) -> List[float]:
@@ -146,7 +145,7 @@ class LRScheduler(_LRScheduler):
             ]
         else:
             raise ValueError(f"Unsupported scheduler type: {self.scheduler_type}")
-        fabric.print(f"Schedule LRs #{current_step}: {lrs}")
+        self.fabric.print(f"Schedule LRs #{current_step}: {lrs}")
         return lrs
 
     def get_lr(self):

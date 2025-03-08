@@ -196,6 +196,7 @@ def init_state(
     states["model"] = fabric.setup_module(states["model"])
     states["optimizer"] = fabric.setup_optimizers(states["optimizer"])
     states["lr_scheduler"] = train_args.lr_scheduler = LRScheduler(
+        fabric=fabric,
         optimizer=states["optimizer"],
         **train_args.lr_scheduler_args,
     )
@@ -217,6 +218,7 @@ def init_state(
     # Inject warmstarting
     if train_args.warmstart_config.is_active():
         warm = Warmstarter(
+            fabric=fabric,
             config=train_args.warmstart_config,
             target_model=states["model"],  # NOTE: `states["model"]` is pass-by-reference in `.trigger()`
         )
@@ -359,11 +361,12 @@ def train(
                 # https://github.com/mlfoundations/open_lm/blob/c0f131958abeab17b691930c5182cc9abe74e37b/open_lm/losses.py#L21
                 z_loss = train_args.z_loss_eps * torch.square(torch.logsumexp(logits, dim=-1)).mean()
                 loss += z_loss
-            fabric.backward((loss / accumulation_iters).clone())  # `.clone()` to make DDP work
+            fabric.backward(loss / accumulation_iters)
             device_running_loss += loss.item() / accumulation_iters
 
         if accumulation_iters > 1 or fabric.world_size > 1:
-            fabric.print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
+            print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
+
 
         if not is_accumulating:
             if train_args.clip_max_norm is not None or train_args.clip_max_val is not None:
