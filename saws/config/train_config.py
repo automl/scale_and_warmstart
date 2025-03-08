@@ -314,25 +314,16 @@ class TrainConfig(BaseConfig):
 
         self.trainable_params = num_parameters(GPT_Scales(self.model_config), requires_grad=True)
         # TODO: fix parse_devices to be more strict
-        # Right now, the yaml number overrides actual available resource leading to incorrect calc.
         self.devices = parse_devices(self.devices)
 
         if isinstance(self.devices, str):
             raise ValueError("`devices` is wrongly initialized and should be an in")
 
         # check for max batch size allowed
-        # if self.max_micro_batch_size is not None and self.max_micro_batch_size < self.micro_batch_size:
-        #     _total_batch_size = self.micro_batch_size * self.accumulation_iters
-        #     micro_batch_size_candidate = self.max_micro_batch_size
-        #     while _total_batch_size % micro_batch_size_candidate != 0:
-        #         micro_batch_size_candidate -= 1
-        #     self.micro_batch_size = micro_batch_size_candidate
-        #     self.accumulation_iters = int(_total_batch_size / self.micro_batch_size)
-
         if self.max_micro_batch_size is not None and self.max_micro_batch_size < self.micro_batch_size:
-            _total_batch_size = self.micro_batch_size * self.accumulation_iters * self.devices
+            _total_batch_size = self.micro_batch_size * self.accumulation_iters  # the effective batch size
             micro_batch_size_candidate = self.max_micro_batch_size
-            while (_total_batch_size % (micro_batch_size_candidate * self.devices) != 0 ):
+            while (_total_batch_size % (micro_batch_size_candidate * self.accumulation_iters * self.devices) != 0 ):
                 # TODO: a harder check to see micro batch size value is not too low
                 # For max. GPU utilization, more sensible to increase _total_batch_size slightly
                 micro_batch_size_candidate -= 1

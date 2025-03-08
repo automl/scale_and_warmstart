@@ -135,8 +135,16 @@ class CheckpointManager:
         self.save_dir.mkdir(parents=True, exist_ok=True)
         checkpoint_name = self.get_checkpoint_name(train_step)
         self.fabric.print(f"Saving state to {str(self.save_dir)}")
-        # This will save all torch related artifacts with their state_dict
-        self.fabric.save(Path(self.save_dir / checkpoint_name), state)
+
+        serializable_state = {
+            "model": state["model"].state_dict(),
+            "optimizer": state["optimizer"].state_dict()
+        }
+        for key, value in state.items():
+            if key not in ["model", "optimizer"] and isinstance(value, (int, float, str, bool, list, dict)):
+                serializable_state[key] = value
+    
+        self.fabric.save(Path(self.save_dir / checkpoint_name), serializable_state)
         self.fabric.print(self.save_dir.parent)
         if self.fabric.global_rank == 0:
             save_config(state["model"].config, self.save_dir)

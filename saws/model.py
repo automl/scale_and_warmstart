@@ -47,6 +47,36 @@ class GPT_Scales(GPT):
             }
         )
 
+    def forward(self, idx: torch.Tensor, input_pos: Optional[torch.Tensor] = None) -> torch.Tensor:
+        T = idx.size(1)
+        if self.max_seq_length < T:
+            raise ValueError(f"Cannot forward sequence of length {T}, max seq length is only {self.max_seq_length}.")
+
+        if input_pos is not None:  # use the kv cache
+            cos = self.cos.index_select(0, input_pos)
+            sin = self.sin.index_select(0, input_pos)
+            if self.mask_cache is None:
+                raise TypeError("You need to call `gpt.set_kv_cache()`")
+            mask = self.mask_cache.index_select(2, input_pos)
+        else:
+            #######################################################
+            # Only change from the original LitGPT forward method #
+            #######################################################
+            cos = self.cos[:T].clone()  # DDP requires clone() here
+            sin = self.sin[:T].clone()  # DDP requires clone() here
+            mask = None
+
+        x = self.transformer.wte(idx)  # token embeddings of shape (b, t, n_embd)
+        if self.config.scale_embeddings:
+            x = x * (self.config.n_embd**0.5)
+        
+        for block in self.transformer.h:
+            x = block(x, cos, sin, mask, input_pos)
+        
+        x = self.transformer.ln_f(x)
+
+        return self.lm_head(x)  # (b, t, vocab_size)
+
 
 class Block_Scales(Block):
     def __init__(self, config: Config, mup_init: bool = False) -> None:
@@ -128,7 +158,7 @@ def initialize_weights(
         fabric.print("Using DeepSeek weight initialization.")
         std = 0.006  # TODO: mention source
     else:
-        fabric.print("Using standard parametrization.")
+        fabric.print("Using scaled parameterization")
         std = 1.0 / math.sqrt(d_model)  # TODO: mention source
 
     # Initialize the Embedding and Linear modules

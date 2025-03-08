@@ -15,7 +15,8 @@ class Warmstarter:
         "train_tokens",
     ]
 
-    def __init__(self, config: WarmstartConfig, target_model: Any) -> None:
+    def __init__(self, fabric: L.fabric, config: WarmstartConfig, target_model: Any) -> None:
+        self.fabric = fabric
         self.warmstart_config = config
         self.base_model_path = config.base_model_path
         self.target_model = target_model
@@ -24,7 +25,7 @@ class Warmstarter:
         """Warmstart the target model using the base model.
         """
         ckpt_manager = CheckpointManager(
-            fabric=L.Fabric(devices="auto", strategy="auto"),
+            fabric=self.fabric,
             save_dir=None,
             load_dir=Path(self.warmstart_config.base_model_path),
             update_every_k=None,
