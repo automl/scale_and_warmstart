@@ -176,7 +176,7 @@ def _apply_shrinking(
     if base_mask is not None:
         shrinking_scaling_matrix = shrinking_scaling_matrix * base_mask
         # important to set 1 to not shrink the masked weights
-        shrinking_scaling_matrix[shrinking_scaling_matrix == 0] = 1
+        shrinking_scaling_matrix[base_mask == 0] = 1
 
     if _is_active_layer(target_layer, active_layer):
         return target_weight * shrinking_scaling_matrix
