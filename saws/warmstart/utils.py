@@ -247,7 +247,8 @@ def _clone_tensor_mirror(base, target):
         torch.Tensor: The resized tensor.
     """
     # Initialize the current tensor as the base
-    _target = deepcopy(base)
+    # _target = deepcopy(base)
+    _target = _ddp_proof_deepcopy(base)
 
     # Handle row-wise expansion (axis 0)
     if target.shape[0] > base.shape[0]:
@@ -275,6 +276,15 @@ def _clone_tensor_mirror(base, target):
     return _target[tuple(slice(0, dim) for dim in target.shape)]
 
 
+def _ddp_proof_deepcopy(T: torch.Tensor) -> dict[str, torch.Tensor]:
+    torch.cuda.empty_cache()
+    if isinstance(T, torch.nn.Module):
+        _target = {k: v.clone() for k, v in T.state_dict().items()}
+    else:
+        _target = {k: v.clone() for k, v in T.items()}
+    return _target
+
+
 def clone_base_to_target(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
@@ -295,7 +305,8 @@ def clone_base_to_target(
     """
     if isinstance(base, torch.nn.Module):
         base = base.state_dict()
-    _target = deepcopy(target)
+    # _target = deepcopy(target)
+    _target = _ddp_proof_deepcopy(target)
     if isinstance(target, torch.nn.Module):
         _target = target.state_dict()
 
@@ -339,10 +350,7 @@ def pad_zeros_model(
         base = base.state_dict()
 
     # Need explicit copying instead of a `deepcopy()` as it affects serialization during DDP
-    if isinstance(target, torch.nn.Module):
-        _target = {k: v.clone() for k, v in target.state_dict().items()}
-    else:
-        _target = {k: v.clone() for k, v in target.items()}
+    _target = _ddp_proof_deepcopy(target)
 
     _check_warmstart_dicts(base, _target)
 

@@ -93,6 +93,14 @@ class LRScheduler(_LRScheduler):
         super().__init__(optimizer, last_epoch)
     # end of init
 
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        # Remove the unpicklable entries
+        # Example: remove thread locks or other problematic objects
+        if 'thread_lock' in state:
+            del state['thread_lock']
+        return state
+
     def _get_warmup_lr(self, current_step) -> List[float]:
         """Calculate LR during warmup phase"""
         lrs = [

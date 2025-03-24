@@ -1,11 +1,11 @@
 import math
 import numpy as np
 import torch
-from copy import deepcopy
+# from copy import deepcopy
 from functools import partial
 
-from .common import get_gpt_grouping
-from .hyperclone_utils import (
+from saws.warmstart.common import get_gpt_grouping
+from saws.warmstart.hyperclone_utils import (
     global_params_map,
     attn_params_map,
     mlp_params_map,
@@ -13,6 +13,8 @@ from .hyperclone_utils import (
     clone_and_replace_vector, 
     clone_positional_embedding
 )
+from saws.warmstart.utils import _ddp_proof_deepcopy
+
 
 def _clone_params_for_layer(
     layer_idx: int,
@@ -83,7 +85,7 @@ def _clone_params_for_layer(
                         # If it's 2x expansions from an old dimension 'd', 
                         # we guess old was d_in/2 => new is d_in => scale Q by 1/sqrt(2).
                         if d_out == 3 * d_in:
-                            print(f"[hyperclone] Scaling Q for layer {layer_idx} by 1/sqrt(2).")
+                            # print(f"[hyperclone] Scaling Q for layer {layer_idx} by 1/sqrt(2).")
                             with torch.no_grad():
                                 q_block = w[:d_in, :]  # Q portion
                                 q_block *= 1.0 / math.sqrt(2)
@@ -197,9 +199,8 @@ def hyperclone(
     # Convert to state dict if needed
     if isinstance(base, torch.nn.Module):
         base = base.state_dict()
-    _target = deepcopy(target)
-    if isinstance(target, torch.nn.Module):
-        _target = target.state_dict()
+    # _target = deepcopy(target)
+    _target = _ddp_proof_deepcopy(target)
 
     # Gather param groupings
     base_grouping = get_gpt_grouping(base)
