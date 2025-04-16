@@ -297,6 +297,8 @@ def train(
     fabric.print(f"\n\nTime taken to resume (if applicable) the dataloader: {time.time() - start}\n\n")
     #######################################################
 
+    train_loop_start = time.time()
+    start_time = time.time()
     # main training loop
     for _idx, batch in enumerate(train_iterator):
         is_accumulating = ((loop_iters + 1) % accumulation_iters) != 0
@@ -399,6 +401,7 @@ def train(
 
             cumulative_time += total_batch_time
             avg_batch_time = cumulative_time / (states["train_steps"] + 1)
+            result["avg_batch_time"] = avg_batch_time.item() if isinstance(avg_batch_time, torch.Tensor) else avg_batch_time
             avg_throughput = tokens_per_minibatch_step / avg_batch_time
             # get the mean loss from all devices
             loss = fabric.all_reduce(torch.tensor(device_running_loss), reduce_op="mean")
@@ -456,6 +459,7 @@ def train(
         if exit_loop is True:
             break
     # end of training loop
+    result["train_loop_time"] = time.time() - train_loop_start
     logger.close()
 
     return result
