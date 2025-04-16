@@ -138,12 +138,17 @@ class CheckpointManager:
 
         serializable_state = {
             "model": state["model"].state_dict(),
-            "optimizer": state["optimizer"].state_dict()
+            "optimizer": state["optimizer"].state_dict(),
+            "lr_scheduler": state["lr_scheduler"].state_dict(),
         }
         for key, value in state.items():
             if key not in ["model", "optimizer"] and isinstance(value, (int, float, str, bool, list, dict)):
                 serializable_state[key] = value
-    
+
+        if "lr_scheduler" in serializable_state:
+            if "fabric" in serializable_state["lr_scheduler"]:
+                del serializable_state["lr_scheduler"]["fabric"]
+
         self.fabric.save(Path(self.save_dir / checkpoint_name), serializable_state)
         self.fabric.print(self.save_dir.parent)
         if self.fabric.global_rank == 0:
@@ -165,8 +170,17 @@ class CheckpointManager:
         if checkpoint_name is None:
             raise FileNotFoundError(f"No checkpoint found in {self.load_dir}")
         self.fabric.print(f"Loading state from {str(self.load_dir)} with {checkpoint_name}")
-        # This will load all torch related artifacts with their state dictionary,
-        remainder = self.fabric.load(path=Path(self.load_dir / checkpoint_name), state=state)
+
+        # Pre-process state to handle missing fabric reference in lr_scheduler
+        if state and "lr_scheduler" in state:
+            # Add fabric reference to scheduler if needed
+            scheduler = state["lr_scheduler"]
+            if hasattr(scheduler, "fabric") and scheduler.fabric is None:
+                scheduler.fabric = self.fabric
+
+        remainder = self.fabric.load(
+            path=Path(self.load_dir / checkpoint_name), state=state, strict=False
+        )
         # TODO: Load random states
         model_config_path = Path(self.load_dir / "model_config.yaml")
         return remainder, model_config_path
