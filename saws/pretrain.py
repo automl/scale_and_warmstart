@@ -203,6 +203,14 @@ def init_state(
     if train_args.save_state_path is None:
         train_args.save_state_path = out_dir
 
+    if train_args.save_wsd:
+        train_args.save_step_list = [
+            0,
+            train_args.lr_scheduler.n_warmup,
+            train_args.lr_scheduler.n_middle,
+            train_args.lr_scheduler.max_steps,
+        ]
+
     # creating the checkpoint controller
     ckpt_manager = CheckpointManager(
         fabric=fabric,

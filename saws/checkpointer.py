@@ -10,6 +10,9 @@ def save_check(func):
     Does nothing if all conditions fail.
     """
     def wrapper(self, *args, **kwargs):
+        if self.save_step_list is not None:
+            ret = func(self, *args, **kwargs) if kwargs["train_step"] in self.save_step_list else None
+            return ret
         saving_frequency = self.save_every_k or self.update_every_k
         if kwargs["train_step"] % saving_frequency == 0:
             return func(self, *args, **kwargs)
@@ -60,16 +63,21 @@ class CheckpointManager:
 
         self.update_every_k = update_every_k
         self.save_every_k = save_every_k
+        self.save_step_list = save_step_list
         self.save_top_k = save_top_k  # TODO: add feature
         self.save_last_k = save_last_k  # TODO: add feature
         self.save_weights_only = save_weights_only  # TODO: add feature
-        self.save_step_list = save_step_list  # TODO: add feature
 
         self.strict_load = strict_load
 
-        assert bool(
-            self.save_every_k or self.save_top_k or self.save_last_k or self.save_step_list
-        ) != bool(self.update_every_k), "Cannot both save update last checkpoint while saving new!"
+        # Check to ensure how checkpoints will be named: with a step-count postscript or not
+        if self.save_step_list is None:
+            assert bool(
+                self.save_every_k or self.save_top_k or self.save_last_k or self.save_step_list
+            ) != bool(self.update_every_k), "Cannot both update last checkpoint while saving a new one!"
+        else:
+            # Suppressing all other checkpoint controller if explicit steps are provided
+            self.update_every_k = self.save_every_k = self.save_top_k = self.save_last_k = None
 
     def _extract_checkpoint_id(self, filename) -> int | None:
         pattern = rf'^{re.escape(self.base_name)}(_(\d+))?{re.escape(self.extension)}$'

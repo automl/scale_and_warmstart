@@ -273,10 +273,12 @@ class LoggingArgs:
     @should_log
     def train_loss(self, loss: float, step: int) -> None:
         self.writer.add_scalar(tag="Train Loss", scalar_value=loss, global_step=step)
+        self.writer.add_scalar(tag="Train Perplexity", scalar_value=torch.exp(loss), global_step=step)
 
     @should_log
     def validation_loss(self, value: float, step: int) -> None:
         self.writer.add_scalar(tag="Validation Loss", scalar_value=value, global_step=step)
+        self.writer.add_scalar(tag="Validation Perplexity", scalar_value=torch.exp(value), global_step=step)
 
     @should_log
     def attention_distribution(self, attn_matrix: torch.Tensor, step: int) -> None:
