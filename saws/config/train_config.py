@@ -290,6 +290,9 @@ class TrainConfig(BaseConfig):
     For example: [100, 200, 300] will save files as 
     f"{base_name}_100.pth", f"{base_name}_200.pth", f"{base_name}_300.pth", etc.
     """
+    save_wsd: bool = False
+    """Saves the states at the inflection points in a WSD LR schedule (trapezoidal).
+    """
 
     # warmstarting setting
     warmstart_config: dict[str, Any] | None = None
