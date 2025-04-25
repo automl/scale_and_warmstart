@@ -8,103 +8,81 @@ def clone_and_replace_matrix(
     bkey: str,
     tkey: str,
     snr_db=None,
-    normalize=False
 ):
     """
-    A simplified function-preserving expansion with random offsets. 
-    Handles 2× expansions in rows (Case 1), columns (Case 2), or both (Case 3).
-    The difference from your older code:
-      - We optionally use `normalize=True` to scale the final expanded blocks 
-        by sqrt(2) (for Cases 1 & 2) or by 2 (for Case 3).
-      - Case 3 uses two offsets (offset1, offset2) to break symmetry in both dimensions.
+    Function-preserving expansion for HyperCloning.
+
+    •  Case 1 (rows xN, cols unchanged)        - output expansion  
+       W_dst = [ W_src ; W_src ]                              (no scaling)
+
+    •  Case 2 (cols xN, rows unchanged)        - input  expansion  
+       W_dst = [ W_src/N +η , W_src/N −η ]                    (scale 1/N)
+
+    •  Case 3 (rows xN and cols xN)            - both sides  
+       Build Case 2 block first, then stack it N-times on rows.
     """
     W_src = base_sd[bkey]
     W_dst_shape = target_sd[tkey].shape
     old_rows, old_cols = W_src.shape
     new_rows, new_cols = W_dst_shape
 
-    # ------------------------------------------------------------------
-    # Helpers to generate random offsets given snr_db
-    # ------------------------------------------------------------------
-    def _generate_offset(weight, snr_db):
+    # helper to generate offsets
+    def _generate_offset(weight):
         if snr_db is None:
             return torch.zeros_like(weight)
-        # E.g., an existing function that uses SNR to decide noise amplitude
         return get_noise_with_snr(weight, snr_db)
 
-    # ------------------------------------------------------------------
-    # CASE 1: Doubling rows only
-    # ------------------------------------------------------------------
-    if new_rows == 2 * old_rows and new_cols == old_cols:
-        print(f"[hyperclone] Expanding rows (Case 1) with random offsets: {bkey}")
-        with torch.no_grad():
-            half_weight = W_src / 2.0
-            offset = _generate_offset(half_weight, snr_db)
-
-            top_block = half_weight + offset
-            bot_block = half_weight - offset
-            expanded = torch.cat([top_block, bot_block], dim=0)
-
-            if normalize:
-                # Optionally scale by sqrt(2) so that 
-                # top_block + bot_block roughly matches original W in norm
-                expanded /= math.sqrt(2.0)
-
+    with torch.no_grad():
+        if new_rows == old_rows and new_cols % old_cols == 0:
+            # ---------------------------------------------------------------
+            # CASE 2: Column expansion (input expansion) by any integer factor
+            # ---------------------------------------------------------------
+            print(f"[hyperclone] Expanding columns ({new_cols//old_cols}×) with random offsets: {bkey}")
+            factor = new_cols // old_cols
+            half_weight = W_src / factor  # general 1/n_c scaling
+            blocks = []
+            for i in range(factor):
+                offset = _generate_offset(half_weight)
+                if i % 2 == 0:
+                    blocks.append(half_weight + offset)
+                else:
+                    blocks.append(half_weight - offset)
+            expanded = torch.cat(blocks, dim=1)
             target_sd[tkey] = expanded.to(W_src.device)
-        return
+            return
 
-    # ------------------------------------------------------------------
-    # CASE 2: Doubling columns only
-    # ------------------------------------------------------------------
-    if new_cols == 2 * old_cols and new_rows == old_rows:
-        print(f"[hyperclone] Expanding columns (Case 2) with random offsets: {bkey}")
-        with torch.no_grad():
-            half_weight = W_src / 2.0
-            offset = _generate_offset(half_weight, snr_db)
-
-            left_block  = half_weight + offset
-            right_block = half_weight - offset
-            expanded = torch.cat([left_block, right_block], dim=1)
-
-            if normalize:
-                # Similar scale by sqrt(2)
-                expanded /= math.sqrt(2.0)
-
+        elif new_cols == old_cols and new_rows % old_rows == 0:
+            # ---------------------------------------------------------------
+            # CASE 1: Row expansion (output expansion) by any integer factor
+            # ---------------------------------------------------------------
+            print(f"[hyperclone] Expanding rows ({new_rows//old_rows}×): {bkey}")
+            factor = new_rows // old_rows
+            expanded = W_src.repeat(factor, 1)
             target_sd[tkey] = expanded.to(W_src.device)
-        return
+            return
 
-    # ------------------------------------------------------------------
-    # CASE 3: Doubling both rows and columns
-    # ------------------------------------------------------------------
-    if (new_rows == 2 * old_rows) and (new_cols == 2 * old_cols):
-        print(f"[hyperclone] Expanding rows & cols (Case 3) with two offsets: {bkey}")
-
-        with torch.no_grad():
-            # We'll treat everything as W/2, then add/sub offsets.
-            # Use two offsets to break symmetry in both directions:
-            half_weight = W_src / 2.0
-            offset1 = _generate_offset(half_weight, snr_db)
-            offset2 = _generate_offset(half_weight, snr_db)
-
-            # Form the 2×2 blocks:
-            top_left  = half_weight + offset1 + offset2
-            top_right = half_weight + offset1 - offset2
-            bot_left  = half_weight - offset1 + offset2
-            bot_right = half_weight - offset1 - offset2
-
-            top_cat = torch.cat([top_left, top_right], dim=1)
-            bot_cat = torch.cat([bot_left, bot_right], dim=1)
-            expanded = torch.cat([top_cat, bot_cat], dim=0)
-
-            if normalize:
-                # If you want each sub‐block to total about the same norm as half_weight, 
-                # dividing by 2.0 can help. Another approach is dividing by sqrt(4)=2 
-                # so that combining 4 blocks keeps the total norm similar to W.
-                expanded /= 2.0
-
+        elif (new_rows % old_rows == 0) and (new_cols % old_cols == 0):
+            # ---------------------------------------------------------------
+            # CASE 3: Both rows and columns expanded by integer factors
+            # ---------------------------------------------------------------
+            print(f"[hyperclone] Expanding rows and columns ({new_rows//old_rows}×{new_cols//old_cols}×): {bkey}")
+            row_factor = new_rows // old_rows
+            col_factor = new_cols // old_cols
+            half_weight = W_src / col_factor
+            col_blocks = []
+            for i in range(col_factor):
+                offset = _generate_offset(half_weight)
+                if i % 2 == 0:
+                    col_blocks.append(half_weight + offset)
+                else:
+                    col_blocks.append(half_weight - offset)
+            expanded_cols = torch.cat(col_blocks, dim=1)
+            expanded = expanded_cols.repeat(row_factor, 1)
             target_sd[tkey] = expanded.to(W_src.device)
-        return
+            return
 
+        else:
+            raise ValueError(f"{bkey}->{tkey}: unsupported resize {old_rows}x{old_cols} → {new_rows}x{new_cols}")
 
 def clone_and_replace_vector(
     base_sd: dict,
@@ -131,7 +109,7 @@ def clone_and_replace_vector(
     v_src = base_sd[bkey]
     dst_shape = target_sd[tkey].shape
     if len(v_src.shape) == 1 and len(dst_shape) == 1:
-        # If you want partial expansions or noise, could do:
+        # Partial expansions or noise, do:
         # repeated = clone_matrix((dst_shape[0],1), v_src.unsqueeze(1), snr_db=snr_db)
         # dst_sd[dkey] = repeated.squeeze(1)
         # or a direct approach if shapes match or integer multiple:
@@ -291,43 +269,43 @@ def add_noise(weight, block_shape, snr_db):
         return weight
 
 
-def clone_matrix(dst_weight_shape, src_weight, snr_db=None, normalize=True):
-    """
-    Clones a matrix from 'src_weight' into 'dst_weight_shape'.
+# def clone_matrix(dst_weight_shape, src_weight, snr_db=None, normalize=True):
+#     """
+#     Clones a matrix from 'src_weight' into 'dst_weight_shape'.
 
-    Arguments:
-        dst_weight_shape:
-            Shape of the destination matrix. Must divide
-            src_weight.shape.
-        src_weight:
-            Source weight to be cloned.
-        snr_db:
-            Signal-to-noise ratio in case noise is to be added.
-            Defaults to None (no noise added).
-        normalize:
-            If True, normalize the weight by the number of repetitions
-            in the second dimension.
+#     Arguments:
+#         dst_weight_shape:
+#             Shape of the destination matrix. Must divide
+#             src_weight.shape.
+#         src_weight:
+#             Source weight to be cloned.
+#         snr_db:
+#             Signal-to-noise ratio in case noise is to be added.
+#             Defaults to None (no noise added).
+#         normalize:
+#             If True, normalize the weight by the number of repetitions
+#             in the second dimension.
 
-    Returns:
-        Cloned matrix with shape 'dst_weight_shape'.
-    """
-    out_features_old, in_features_old = src_weight.shape
-    out_features_new, in_features_new = dst_weight_shape
-    assert out_features_new >= out_features_old
-    assert out_features_new % out_features_old == 0
-    assert in_features_new >= in_features_old
-    assert (
-        in_features_new % in_features_old == 0
-    ), f"{in_features_new} does not divide {in_features_old}"
-    n_repeat_0 = out_features_new // out_features_old
-    n_repeat_1 = in_features_new // in_features_old
+#     Returns:
+#         Cloned matrix with shape 'dst_weight_shape'.
+#     """
+#     out_features_old, in_features_old = src_weight.shape
+#     out_features_new, in_features_new = dst_weight_shape
+#     assert out_features_new >= out_features_old
+#     assert out_features_new % out_features_old == 0
+#     assert in_features_new >= in_features_old
+#     assert (
+#         in_features_new % in_features_old == 0
+#     ), f"{in_features_new} does not divide {in_features_old}"
+#     n_repeat_0 = out_features_new // out_features_old
+#     n_repeat_1 = in_features_new // in_features_old
 
-    dst_weight = src_weight.data.repeat(n_repeat_0, n_repeat_1)
-    if normalize:
-        dst_weight = dst_weight / n_repeat_1
-    if snr_db is not None:
-        dst_weight = add_noise(dst_weight, src_weight.shape, snr_db)
-    return dst_weight
+#     dst_weight = src_weight.data.repeat(n_repeat_0, n_repeat_1)
+#     if normalize:
+#         dst_weight = dst_weight / n_repeat_1
+#     if snr_db is not None:
+#         dst_weight = add_noise(dst_weight, src_weight.shape, snr_db)
+#     return dst_weight
 
 
 global_params_map = {
