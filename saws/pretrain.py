@@ -3,6 +3,7 @@ started."""
 
 from __future__ import annotations
 
+import os
 from itertools import islice
 import time
 from pathlib import Path
@@ -25,6 +26,9 @@ from saws.tblog_utils import load_tb, create_res_recursive
 from saws.checkpointer import CheckpointManager
 from saws.warmstart.warmstarter import Warmstarter
 from saws.utils import get_effective_batch_size, get_total_data_loader_steps
+
+
+os.environ['PYTORCH_CUDA_ALLOC_CONF'] = 'expandable_segments:True'
 
 
 def main(
@@ -443,6 +447,7 @@ def train(
         else:
             loop_iters += 1
 
+        torch.cuda.empty_cache()
         # validation loop
         if (
             states["train_steps"] % train_args.validate_every == 0 or states["train_steps"] == 1 or last_step is True
@@ -458,7 +463,8 @@ def train(
             fabric.print(f"Validation Loss: {val_loss}")
             result["train_steps"] = states["train_steps"]
             result["val_loss"] = val_loss.detach().cpu().numpy().tolist()
-
+            torch.cuda.empty_cache()
+        
         # checkpoint saving, accounting for gradient accumulation
         if not is_accumulating:
             states["lr_scheduler"] = train_args.lr_scheduler
