@@ -1,15 +1,17 @@
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass, field
 from functools import partial
+import json
 from pathlib import Path
 from typing import Any, Callable
+import warnings
 
 import torch
 from datasets import Dataset, DatasetDict, concatenate_datasets, load_dataset
 from litdata import TokensLoader
 from litdata.processing.functions import optimize
+from litdata.processing.readers import StreamingDataLoaderReader
 from litdata.streaming.dataloader import StreamingDataLoader
 from litdata.streaming.dataset import StreamingDataset
 from litgpt.tokenizer import Tokenizer
@@ -124,17 +126,23 @@ class DataHandler(BaseConfig):
     @property
     def bin_data_path(self) -> Path:
         """Root folder where to store all the tokenized datasets."""
+        if self.hf_dataset_id is None:
+            return self.root_data_path
         return self.root_data_path / "binaries"
 
     @property
     def cache_dir(self) -> Path:
         """Cache directory for huggingface datasets."""
+        if self.hf_dataset_id is None:
+            return self.root_data_path / ".." / ".cache"
         return self.root_data_path / f"cache_seed_{self.seed}"
         # return self.root_data_path / "cache"
 
     @property
     def binary_path(self) -> Path:
         """Main/parent dataset path."""
+        if self.hf_dataset_id is None:
+            return self.root_data_path
         return self.bin_data_path / self.hf_dataset_id / f"{self.hf_data_subset_name}_seed_{self.seed}"
         # return self.bin_data_path / self.hf_dataset_id / self.hf_data_subset_name
 
@@ -151,7 +159,7 @@ class DataHandler(BaseConfig):
 
     def _get_subsample_sizes(self) -> None:
         # masquerade as the parent dataset here
-        self._set_split_paths(False)
+        self._set_split_paths(subsample_mode=False)
         # Load datasets
         self.__convert_to_binary()
 
@@ -172,6 +180,16 @@ class DataHandler(BaseConfig):
         self.subsample_sizes: list[int] = [int(n_tokens // 1e6)] + sample_sizes
 
     def __check_exists(self) -> bool:
+        if self.hf_dataset_id is None:
+            _first_check = all(path.exists() for path in self.split_paths)
+            if _first_check:
+                for _path in self.split_paths:
+                    _x = sum([_p.name.endswith(".bin") for _p in _path.iterdir()])
+                    _y = len(list(_path.iterdir())) - 1  # should be all `.bin` and one `index.json`
+                    if _x != _y:
+                        return False
+                return True
+            return False
         return (
             not self.force_overwrite
             and all(path.exists() for path in self.split_paths)
@@ -340,9 +358,18 @@ class DataHandler(BaseConfig):
     def get_dataset(self, binary_path: Path, nlp_dataset: bool = True, block_size: int = 2048) -> StreamingDataset:
         item_loader = None
         if nlp_dataset:
-            from litdata.streaming.item_loader import TokensLoader
+            if self.hf_dataset_id is None:
+                with open(binary_path / "index.json", 'r') as f:
+                    index_data = json.load(f)
+                if "item_loader" in index_data.get("config", {}):
+                    if index_data["config"]["item_loader"] == "PyTreeLoader":
+                        from litdata.streaming.item_loader import PyTreeLoader
 
-            item_loader = TokensLoader(block_size=block_size + 1)
+                        item_loader = PyTreeLoader()    
+            else:
+                from litdata.streaming.item_loader import TokensLoader
+
+                item_loader = TokensLoader(block_size=block_size + 1)
 
         return StreamingDataset(input_dir=str(binary_path), item_loader=item_loader, shuffle=True, seed=self.seed)
 
@@ -361,12 +388,12 @@ class DataHandler(BaseConfig):
         # TODO: write a helper function to combine multiple datasets with `CombinedStreamingDataset` if necessary
         if self.subsample_index:
             self._get_subsample_sizes()
-            self._set_split_paths(True)
+            self._set_split_paths(subsample_mode=True)
             if not self.__check_exists():
                 # if any path doesn't exist generate subsample sets first
                 self.write_subsamples(nlp_dataset=self.nlp_dataset, block_size=self.block_size)
         else:
-            self._set_split_paths(False)
+            self._set_split_paths(subsample_mode=False)
             self.__convert_to_binary()
 
         for i, split in enumerate(self.splits):
@@ -394,11 +421,27 @@ class DataHandler(BaseConfig):
         """
         self.access_internet = access_internet
         self.load_datasets(nlp_dataset=nlp_dataset, block_size=block_size)
+
+        from torch.nn.utils.rnn import pad_sequence
+
+        def custom_collate_fn(batch):
+            """Collate function that pads sequences to the same length"""
+            # Convert to torch tensors if they aren't already
+            tensors = [torch.tensor(item) if not isinstance(item, torch.Tensor) else item for item in batch]
+            
+            # Pad sequences to the same length
+            padded_batch = pad_sequence(tensors, batch_first=True, padding_value=0)
+            
+            return padded_batch
+
         for split in self.splits:
             self.data_loaders[split] = StreamingDataLoader(
-                dataset=self.datasets[split], 
-                batch_size=batch_size, 
-                num_workers=num_workers, 
+                dataset=self.datasets[split],
+                batch_size=batch_size,
+                num_workers=num_workers,
+                pin_memory=True,
+                drop_last=True,
+                collate_fn=custom_collate_fn,
                 shuffle=False # enforce order is the same for all splits
             )
 

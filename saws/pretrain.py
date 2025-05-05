@@ -319,8 +319,18 @@ def train(
             start_time = time.time()
 
         # Properly adjust the dimensions
-        input_ids = batch[:, 0:max_seq_length].contiguous().long()
-        targets = batch[:, 1 : (max_seq_length + 1)].contiguous().long()
+        actual_seq_len = batch.size(1)
+        if actual_seq_len <= max_seq_length:
+            # For short sequences, use all but the last token for input
+            # and all but the first token for targets
+            input_ids = batch[:, :-1].contiguous().long()
+            targets = batch[:, 1:].contiguous().long()
+        else:
+            # For long sequences, use standard slicing
+            input_ids = batch[:, :max_seq_length].contiguous().long()
+            targets = batch[:, 1 : max_seq_length + 1].contiguous().long()
+        # input_ids = batch[:, 0:max_seq_length].contiguous().long()
+        # targets = batch[:, 1 : (max_seq_length + 1)].contiguous().long()
 
         # Setting the tensorboard logging step index
         _logging_steps = states["train_steps"]
@@ -489,8 +499,13 @@ def validate(
     for step, batch in enumerate(val_dataloader):
         if max_val_steps and step >= max_val_steps:
             break
-        input_ids = batch[:, :max_seq_length].contiguous().long()
-        targets = batch[:, 1 : max_seq_length + 1].contiguous().long()
+        if batch.size(1) < max_seq_length + 1:
+            # Handle short sequences differently
+            input_ids = batch[:, :-1].contiguous().long()
+            targets = batch[:, 1:].contiguous().long()
+        else:
+            input_ids = batch[:, :max_seq_length].contiguous().long()
+            targets = batch[:, 1 : max_seq_length + 1].contiguous().long()
         logits = model(input_ids)
         logits = logits.reshape(-1, logits.size(-1))
         targets = targets.reshape(-1)
