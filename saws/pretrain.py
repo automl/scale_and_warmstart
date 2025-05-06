@@ -207,6 +207,7 @@ def init_state(
     if train_args.save_state_path is None:
         train_args.save_state_path = out_dir
 
+    # handling `save_wsd` checkpointing
     if train_args.save_wsd:
         train_args.save_step_list = [
             0,
@@ -477,6 +478,18 @@ def train(
                 result_path = train_args.save_state_path / "result.yaml"
                 with result_path.open(mode="w", encoding="utf-8") as file:
                     yaml.dump(result, file)
+
+            # NOTE: mandatory checkpoint updating esp. to ensure the bigger models get fair resume
+            if train_args.update_every_k is None:
+                CheckpointManager(
+                    fabric=fabric,
+                    save_dir=train_args.save_state_path,
+                    load_dir=train_args.load_state_path,
+                    update_every_k=10,
+                ).save_checkpoint(
+                    state=states,
+                    train_step=states["train_steps"],
+                )
 
         file_data_share.clear_data()
 
