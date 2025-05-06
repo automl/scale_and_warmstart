@@ -69,8 +69,11 @@ class CheckpointManager:
         self.save_weights_only = save_weights_only  # TODO: add feature
 
         self.strict_load = strict_load
+        
+        self._greatest_step_checked = None
 
         # Check to ensure how checkpoints will be named: with a step-count postscript or not
+
         if self.save_step_list is None:
             assert bool(
                 self.save_every_k or self.save_top_k or self.save_last_k or self.save_step_list
@@ -79,7 +82,7 @@ class CheckpointManager:
             # Suppressing all other checkpoint controller if explicit steps are provided
             self.update_every_k = self.save_every_k = self.save_top_k = self.save_last_k = None
 
-    def _extract_checkpoint_id(self, filename) -> int | None:
+    def _extract_checkpoint_id(self, filename: str) -> int | None:
         pattern = rf'^{re.escape(self.base_name)}(_(\d+))?{re.escape(self.extension)}$'
         match = re.match(pattern, filename)
 
@@ -104,15 +107,52 @@ class CheckpointManager:
         return _checkpoint_dict
 
     def _get_last_checkpoint(self) -> Path | None:
+        """ Returns the full path of the last available checkpoint, as per `train_steps` only.
+        """
         checkpoints = self._list_available_checkpoints()
+        _ckpt = None
+        ckpt = None
+        
+        if -1 in checkpoints:
+            # checking for an un-numbered checkpoint: `lit_model.pth`
+            _ckpt = checkpoints[-1]
+        
         if len(checkpoints) == 1:
-            return list(checkpoints.values())
+            ckpt = list(checkpoints.values())[0]
         elif len(checkpoints) > 1:
             if max(checkpoints.keys()) == 0:
-                return checkpoints[-1]
-            return checkpoints[max(checkpoints.keys())]
-        else:
-            return None
+                ckpt = checkpoints[-1]
+            ckpt = checkpoints[max(checkpoints.keys())]
+
+        # tie-breaking with deeper check for train steps
+        ## NOTE: the logic is more convoluted than it perhaps should be for a few reasons:
+        ## 1. loading 2 checkpoints, possibly large, is generally prohibitive
+        ## 2. this function is called by other functions and thus may be called frequently
+        ## 3. leverages the two types/format of checkpoint naming
+        if _ckpt is not None and ckpt != _ckpt:
+            # if in this block, then there exists an ambiguity,
+            # i.e, checkpoints of both formats exist `lit_model.pth` and also `lit_model_*.pth`
+            # if len(ckpt.name.strip(self.extension).split('_')) == 3:
+            if (
+                self._greatest_step_checked is not None and \
+                self._greatest_step_checked >= int(ckpt.name.strip(self.extension).split('_')[-1])
+            ):
+                # if the latest step recorded is larger than the suffix steps of a checkpoint,
+                # the only possible source for this value is the `_ckpt` or `lit_model.pth
+                # that is, a strong assumption that `lit_model.pth` is always the latest here
+                ckpt = _ckpt
+            else:
+                # if the latest step recorded is smaller than the suffix steps of a checkpoint,
+                # then that could mean many things: `lit_model.pth` was recorded at,
+                # or earlier, or after the `_greatest_step_checked` checkpoint,
+                # assuming other sources of `lit_model.pth`
+                # loading the step counts from the two ambiguous checkpoints to resolve conflict
+                steps_ckpt = self.fabric.load(path=ckpt, state=None, strict=False)["train_steps"]
+                _steps_ckpt = self.fabric.load(path=_ckpt, state=None, strict=False)["train_steps"]
+                ckpt = ckpt if steps_ckpt > _steps_ckpt else _ckpt
+                # crucial update for logic to work
+                self._greatest_step_checked = max(steps_ckpt, _steps_ckpt)
+        return ckpt
 
     def _get_last_k_checkpoints(self, k: int = 1) -> Path | list[Path] | None:
         assert isinstance(k, int) and k >= 1, "k must be an integer greater than equal 1."
