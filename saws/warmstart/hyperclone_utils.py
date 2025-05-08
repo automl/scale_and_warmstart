@@ -1,171 +1,182 @@
 import torch
 import math
+from typing import Tuple
+
+def _repeat_and_crop(
+    W: torch.Tensor,
+    repeats: Tuple[int, int],
+    out_shape: Tuple[int, int],
+) -> torch.Tensor:
+    """
+    Repeat a (row, col) block pattern and then crop back to out_shape.
+    """
+    r_rows, r_cols = repeats
+    W_rep = W.repeat(r_rows, r_cols)          # overshoot
+    return W_rep[: out_shape[0], : out_shape[1]].clone()   # crop
+# --------------------------------------------------------------------------- #
+# helpers
+# --------------------------------------------------------------------------- #
+import math
+import torch
+from typing import Tuple
+
+def _repeat_and_crop(
+    W: torch.Tensor,
+    repeats: Tuple[int, int],
+    out_shape: Tuple[int, int],
+) -> torch.Tensor:
+    """Repeat `W` by `repeats` and crop to `out_shape`."""
+    r_rows, r_cols = repeats
+    return W.repeat(r_rows, r_cols)[: out_shape[0], : out_shape[1]].clone()
 
 
+# --------------------------------------------------------------------------- #
+# 1. Matrix cloning  (supports fractional factors)
+# --------------------------------------------------------------------------- #
 def clone_and_replace_matrix(
     base_sd: dict,
     target_sd: dict,
     bkey: str,
     tkey: str,
-    snr_db=None,
+    snr_db: float | None = None,
 ):
     """
-    Function-preserving expansion for HyperCloning.
+    Function‑preserving expansion for HyperCloning (Samragh et al., 2024).
 
-    •  Case 1 (rows xN, cols unchanged)        - output expansion  
-       W_dst = [ W_src ; W_src ]                              (no scaling)
-
-    •  Case 2 (cols xN, rows unchanged)        - input  expansion  
-       W_dst = [ W_src/N +η , W_src/N −η ]                    (scale 1/N)
-
-    •  Case 3 (rows xN and cols xN)            - both sides  
-       Build Case 2 block first, then stack it N-times on rows.
+    Case‑1  rows ×N, cols unchanged      – output expansion  
+    Case‑2  cols ×N, rows unchanged      – input  expansion  
+    Case‑3  rows ×N and cols ×N          – both sides
     """
-    W_src = base_sd[bkey]
-    W_dst_shape = target_sd[tkey].shape
+    W_src        = base_sd[bkey]
+    new_rows, new_cols = target_sd[tkey].shape
     old_rows, old_cols = W_src.shape
-    new_rows, new_cols = W_dst_shape
 
-    # helper to generate offsets
-    def _generate_offset(weight):
-        if snr_db is None:
-            return torch.zeros_like(weight)
-        return get_noise_with_snr(weight, snr_db)
+    # ------------------------------------------------------------------ utils
+    def _noise(w):
+        return torch.zeros_like(w) if snr_db is None else get_noise_with_snr(w, snr_db)
 
     with torch.no_grad():
-        if new_rows == old_rows and new_cols % old_cols == 0:
-            # ---------------------------------------------------------------
-            # CASE 2: Column expansion (input expansion) by any integer factor
-            # ---------------------------------------------------------------
-            print(f"[hyperclone] Expanding columns ({new_cols//old_cols}×) with random offsets: {bkey}")
-            factor = new_cols // old_cols
-            half_weight = W_src / factor  # general 1/n_c scaling
-            blocks = []
-            for i in range(factor):
-                offset = _generate_offset(half_weight)
-                if i % 2 == 0:
-                    blocks.append(half_weight + offset)
-                else:
-                    blocks.append(half_weight - offset)
-            expanded = torch.cat(blocks, dim=1)
+
+        # ------------------------------ CASE 2  (column – input expansion) ---
+        if new_rows == old_rows and new_cols > old_cols:
+            col_ratio        = new_cols / old_cols        # possibly fractional
+            col_factor_int   = math.ceil(col_ratio)
+            print(f"[hyperclone] Expanding columns (×{col_ratio:.3g}) : {bkey}")
+
+            scaled_src       = W_src / col_ratio          # scale by *exact* ratio
+            blocks           = []
+            for i in range(col_factor_int):
+                offset = _noise(scaled_src)
+                blocks.append(scaled_src + offset if i % 2 == 0 else scaled_src - offset)
+            expanded         = torch.cat(blocks, dim=1)[:, : new_cols]    # crop back
+            target_sd[tkey]  = expanded.to(W_src.device)
+            return
+
+        # ------------------------------ CASE 1  (row – output expansion) ----
+        if new_cols == old_cols and new_rows > old_rows:
+            row_ratio        = new_rows / old_rows
+            row_factor_int   = math.ceil(row_ratio)
+            print(f"[hyperclone] Expanding rows (×{row_ratio:.3g}) : {bkey}")
+
+            expanded         = (
+                W_src.repeat(row_factor_int, 1)[: new_rows, :].clone()
+            )
+            target_sd[tkey]  = expanded.to(W_src.device)
+            return
+
+        # ------------------------------ CASE 3  (both sides) ----------------
+        if new_rows > old_rows and new_cols > old_cols:
+            row_ratio      = new_rows / old_rows
+            col_ratio      = new_cols / old_cols
+            row_factor_int = math.ceil(row_ratio)
+            col_factor_int = math.ceil(col_ratio)
+            print(
+                f"[hyperclone] Expanding rows & cols (×{row_ratio:.3g}×{col_ratio:.3g}) : {bkey}"
+            )
+
+            scaled_src   = W_src / col_ratio                            # scale once
+            col_blocks   = []
+            for i in range(col_factor_int):
+                offset = _noise(scaled_src)
+                col_blocks.append(
+                    scaled_src + offset if i % 2 == 0 else scaled_src - offset
+                )
+            big_block    = torch.cat(col_blocks, dim=1)
+            expanded     = _repeat_and_crop(
+                big_block, (row_factor_int, 1), (new_rows, new_cols)
+            )
             target_sd[tkey] = expanded.to(W_src.device)
             return
 
-        elif new_cols == old_cols and new_rows % old_rows == 0:
-            # ---------------------------------------------------------------
-            # CASE 1: Row expansion (output expansion) by any integer factor
-            # ---------------------------------------------------------------
-            print(f"[hyperclone] Expanding rows ({new_rows//old_rows}×): {bkey}")
-            factor = new_rows // old_rows
-            expanded = W_src.repeat(factor, 1)
-            target_sd[tkey] = expanded.to(W_src.device)
-            return
+        # --------------------------------------------------------------------
+        raise ValueError(
+            f"{bkey}->{tkey}: unsupported resize {old_rows}×{old_cols} → {new_rows}×{new_cols}"
+        )
 
-        elif (new_rows % old_rows == 0) and (new_cols % old_cols == 0):
-            # ---------------------------------------------------------------
-            # CASE 3: Both rows and columns expanded by integer factors
-            # ---------------------------------------------------------------
-            print(f"[hyperclone] Expanding rows and columns ({new_rows//old_rows}×{new_cols//old_cols}×): {bkey}")
-            row_factor = new_rows // old_rows
-            col_factor = new_cols // old_cols
-            half_weight = W_src / col_factor
-            col_blocks = []
-            for i in range(col_factor):
-                offset = _generate_offset(half_weight)
-                if i % 2 == 0:
-                    col_blocks.append(half_weight + offset)
-                else:
-                    col_blocks.append(half_weight - offset)
-            expanded_cols = torch.cat(col_blocks, dim=1)
-            expanded = expanded_cols.repeat(row_factor, 1)
-            target_sd[tkey] = expanded.to(W_src.device)
-            return
 
-        else:
-            raise ValueError(f"{bkey}->{tkey}: unsupported resize {old_rows}x{old_cols} → {new_rows}x{new_cols}")
-
+# --------------------------------------------------------------------------- #
+# 2. Vector cloning  (fractional repeat‑and‑crop)
+# --------------------------------------------------------------------------- #
 def clone_and_replace_vector(
     base_sd: dict,
     target_sd: dict,
     bkey: str,
     tkey: str,
-    snr_db=None,
+    snr_db: float | None = None,
     **kwargs,
 ) -> None:
-    """
-    Clones a 1D vector from base_sd[bkey] into dst_sd[dkey].
-
-    For simplicity, we do the direct expansion with a minimal 
-    approach or direct copy if shapes match.
-
-    Args:
-        base_sd: State dict of the smaller/base model.
-        dst_sd: State dict of the larger/target model.
-        bkey, dkey: Param names in base_sd, dst_sd respectively.
-        snr_db: If not None, add noise logic as needed.
-    """
     if bkey not in base_sd or tkey not in target_sd:
         return
-    v_src = base_sd[bkey]
-    dst_shape = target_sd[tkey].shape
-    if len(v_src.shape) == 1 and len(dst_shape) == 1:
-        # Partial expansions or noise, do:
-        # repeated = clone_matrix((dst_shape[0],1), v_src.unsqueeze(1), snr_db=snr_db)
-        # dst_sd[dkey] = repeated.squeeze(1)
-        # or a direct approach if shapes match or integer multiple:
-        if v_src.shape[0] == dst_shape[0]:
-            # direct copy
-            target_sd[tkey] = v_src.clone()
-        else:
-            # example partial expansion
-            out = torch.zeros(dst_shape, dtype=v_src.dtype, device=v_src.device)
-            factor = dst_shape[0] // v_src.shape[0]
-            repeated = v_src.repeat(factor)[: dst_shape[0]]
-            out[: len(repeated)] = repeated
-            # Add noise if needed
-            if snr_db is not None and out.ndim == 2:
-                out = add_noise(out, v_src.shape, snr_db = snr_db)
-            target_sd[tkey] = out
-    else:
-        raise ValueError(f"Invalid shapes for {bkey} and {tkey}: {v_src.shape} and {dst_shape}")
 
+    v_src      = base_sd[bkey]
+    new_len    = target_sd[tkey].shape[0]
+    old_len    = v_src.shape[0]
+
+    if new_len == old_len:
+        target_sd[tkey] = v_src.clone()
+        return
+
+    factor_int = math.ceil(new_len / old_len)
+    v_rep      = v_src.repeat(factor_int)[: new_len]
+
+    if snr_db is not None:
+        v_rep = v_rep + get_noise_with_snr(v_rep, snr_db)
+
+    target_sd[tkey] = v_rep.to(v_src.device)
+
+
+# --------------------------------------------------------------------------- #
+# 3. Positional embedding  (fractional repeat‑and‑crop)
+# --------------------------------------------------------------------------- #
 def clone_positional_embedding(
     base_sd: dict,
     target_sd: dict,
     bkey: str = "transformer.wpe.weight",
     tkey: str = "transformer.wpe.weight",
-    snr_db=None,
+    snr_db: float | None = None,
     **kwargs,
 ) -> None:
-    """
-    Clones 'transformer.wpe.weight' from base to destination, repeating columns
-    if needed.
-
-    Args:
-        base_sd, dst_sd: The base & destination state dicts.
-        bkey, dkey: The keys for the pos embedding.
-        snr_db: If you want to inject noise, pass snr_db.
-
-    Returns:
-        None.
-    """
     if bkey not in base_sd or tkey not in target_sd:
         return
-    src_wpe = base_sd[bkey]
-    dst_wpe = target_sd[tkey]
-    assert src_wpe.shape[0] == dst_wpe.shape[0], "block_size must match for wpe"
 
-    # Repeat columns if the dimension is bigger
-    col_repeat = dst_wpe.shape[1] // src_wpe.shape[1]
-    if col_repeat > 1:
-        expanded = src_wpe.repeat(1, col_repeat)
-        # Add noise if needed
-        if snr_db is not None:
-            expanded = add_noise(expanded, src_wpe.shape, snr_db)
-        target_sd[tkey] = expanded
-    else:
-        # same shape or smaller? direct copy or partial expansions
-        target_sd[tkey] = src_wpe.clone()
+    src = base_sd[bkey]
+    dst = target_sd[tkey]
+    # same sequence length
+    assert src.shape[0] == dst.shape[0], "block_size must match for wpe"
+
+    col_ratio    = dst.shape[1] / src.shape[1]
+    if col_ratio <= 1.0:
+        target_sd[tkey] = src.clone()
+        return
+
+    col_factor_int = math.ceil(col_ratio)
+    pe_rep         = src.repeat(1, col_factor_int)[:, : dst.shape[1]]
+
+    if snr_db is not None:
+        pe_rep = pe_rep + get_noise_with_snr(pe_rep, snr_db)
+
+    target_sd[tkey] = pe_rep.to(src.device)
+
 
 def scale_linear_layer(layer: torch.nn.Linear, scaler: float):
     """
@@ -267,46 +278,6 @@ def add_noise(weight, block_shape, snr_db):
         for n0 in range(weight.shape[0]):
             weight[n0] = add_noise(weight[n0], block_shape[1:], snr_db)
         return weight
-
-
-# def clone_matrix(dst_weight_shape, src_weight, snr_db=None, normalize=True):
-#     """
-#     Clones a matrix from 'src_weight' into 'dst_weight_shape'.
-
-#     Arguments:
-#         dst_weight_shape:
-#             Shape of the destination matrix. Must divide
-#             src_weight.shape.
-#         src_weight:
-#             Source weight to be cloned.
-#         snr_db:
-#             Signal-to-noise ratio in case noise is to be added.
-#             Defaults to None (no noise added).
-#         normalize:
-#             If True, normalize the weight by the number of repetitions
-#             in the second dimension.
-
-#     Returns:
-#         Cloned matrix with shape 'dst_weight_shape'.
-#     """
-#     out_features_old, in_features_old = src_weight.shape
-#     out_features_new, in_features_new = dst_weight_shape
-#     assert out_features_new >= out_features_old
-#     assert out_features_new % out_features_old == 0
-#     assert in_features_new >= in_features_old
-#     assert (
-#         in_features_new % in_features_old == 0
-#     ), f"{in_features_new} does not divide {in_features_old}"
-#     n_repeat_0 = out_features_new // out_features_old
-#     n_repeat_1 = in_features_new // in_features_old
-
-#     dst_weight = src_weight.data.repeat(n_repeat_0, n_repeat_1)
-#     if normalize:
-#         dst_weight = dst_weight / n_repeat_1
-#     if snr_db is not None:
-#         dst_weight = add_noise(dst_weight, src_weight.shape, snr_db)
-#     return dst_weight
-
 
 global_params_map = {
     "embedding": clone_and_replace_matrix,

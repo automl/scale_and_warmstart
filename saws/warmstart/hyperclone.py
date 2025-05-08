@@ -133,8 +133,8 @@ def hyperclone(
     # -------- check width multiplier (must be integer) ----------------------
     base_n   = base_grouping["metadata"]["n_embed"]
     tgt_n    = tgt_grouping ["metadata"]["n_embed"]
-    if tgt_n % base_n:
-        raise ValueError("Embedding dimension multiplier must be integer.")
+    if tgt_n < base_n:
+        raise ValueError("Embedding dimension multiplier must be >= 1")
 
     # -------- global params --------------------------------------------------
     _clone_global_params(
