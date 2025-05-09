@@ -26,7 +26,7 @@ def _clone_params_for_layer(
     base_sd: dict,
     target_sd: dict,
     snr_db=None,
-    scale_q_if_doubled: bool = False,
+    scale_q: float = 1.0,
 ):
     """
     Clone all parameter groups (attention, MLP, …) that belong to a single
@@ -58,7 +58,7 @@ def _clone_params_for_layer(
                 )
 
                 # optional Q rescale (head-dim changed) ------------------------
-                if param_group == "attn_in" and scale_q_if_doubled:
+                if param_group == "attn_in" and scale_q:
                     w_dst = target_sd[t_key]
                     d_out_new, d_in_new = w_dst.shape
                     if d_out_new == 3 * d_in_new:  # [Q;K;V] stacked
@@ -66,10 +66,9 @@ def _clone_params_for_layer(
                         if d_in_new != d_in_old:
                             # Paper, App. A, “Cloning Attention Layers”:
                             #   q  ← q * √(d_old / d_new)
-                            scale = math.sqrt(d_in_old / d_in_new)
                             with torch.no_grad():
                                 q_block = w_dst[:d_in_new, :]
-                                q_block *= scale
+                                q_block *= scale_q
                                 w_dst[:d_in_new, :] = q_block
                             target_sd[t_key] = w_dst
 
@@ -172,12 +171,14 @@ def hyperclone(
                 clone_and_replace_vector(base, _target, b_norm[key], t_norm[key], snr_db)
 
         # attention & MLP (matrix + bias) ------------------------------------
+        b_head_size = base_grouping["metadata"]["head_size"]
+        t_head_size = tgt_grouping ["metadata"]["head_size"]
         _clone_params_for_layer(
             idx, attn_params_map,
             base_grouping, tgt_grouping,
             base, _target,
             snr_db=snr_db,
-            scale_q_if_doubled=True,    # implements App. A Eq. (13)
+            scale_q=t_head_size / b_head_size,
         )
 
         _clone_params_for_layer(

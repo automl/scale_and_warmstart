@@ -142,8 +142,11 @@ def get_gpt_grouping(
     # 5) Attempt to guess n_head & head_size
     # ----------------------------------------------------------------
     # TODO: implement this
-    grouping["metadata"]["head_size"] = None
-    grouping["metadata"]["n_head"] = None
+    print(f"Warning: n_head and head_size not found in state_dict. ")
+    print(f"Assuming n_head = 8 and head_size = n_embed // 8")
+    DEFAULT_HEAD_SIZE = 64    
+    grouping["metadata"]["head_size"] = DEFAULT_HEAD_SIZE
+    grouping["metadata"]["n_head"] = n_embed // DEFAULT_HEAD_SIZE
 
     # ----------------------------------------------------------------
     # 6) For each layer, gather norm, attn, mlp
@@ -624,3 +627,6 @@ def plot_hypercloned_heatmaps(
 #     plt.savefig(outpath)
 #     plt.show()
 #     print(f"Saved visualization to '{outpath}'")
+
+
+
