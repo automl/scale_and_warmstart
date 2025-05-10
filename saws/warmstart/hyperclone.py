@@ -5,12 +5,11 @@ from functools import partial
 
 from saws.warmstart.common import get_gpt_grouping
 from saws.warmstart.hyperclone_utils import (
-    global_params_map,
     attn_params_map,
     mlp_params_map,
-    clone_and_replace_matrix,
     clone_and_replace_vector,
     clone_positional_embedding,
+    clone_embedding_no_scale,
 )
 from saws.warmstart.utils import _ddp_proof_deepcopy
 
@@ -72,47 +71,14 @@ def _clone_params_for_layer(
                                 w_dst[:d_in_new, :] = q_block
                             target_sd[t_key] = w_dst
 
-
-# --------------------------------------------------------------------------- #
-# helper: clone embeddings / unembeddings / final-LN
-# --------------------------------------------------------------------------- #
-def _clone_global_params(
-    param_op_map: dict[str, callable],
-    base_grouping: dict,
-    target_grouping: dict,
-    base_sd: dict,
-    target_sd: dict,
-    snr_db: float | None = None,
-):
-    """
-    Clone parameters that are *not* inside the transformer blocks.
-    """
-    for group_key, clone_func in param_op_map.items():
-        if (
-            group_key in base_grouping
-            and group_key in target_grouping
-            and base_grouping[group_key]
-            and target_grouping[group_key]
-        ):
-            for b_key, t_key in zip(
-                base_grouping[group_key], target_grouping[group_key]
-            ):
-                if b_key in base_sd and t_key in target_sd:
-                    clone_func(
-                        base_sd=base_sd,
-                        target_sd=target_sd,
-                        bkey=b_key,
-                        tkey=t_key,
-                        snr_db=snr_db,
-                    )
-
-
 # --------------------------------------------------------------------------- #
 # main entry point
 # --------------------------------------------------------------------------- #
 def hyperclone(
     base: torch.nn.Module | dict,
     target: torch.nn.Module | dict,
+    base_config: dict | None = None,
+    target_config: dict | None = None,
     retain_type: bool = True,
     snr_db: float = 0.01,
     **kwargs,
@@ -121,13 +87,23 @@ def hyperclone(
     Initialise *target* with a function-preserving clone of *base* following
     HyperCloning (Samragh et al., 2024).
     """
+    assert base_config is not None or isinstance(base, torch.nn.Module), \
+        "base_config must be provided if base is not a nn.Module"
+    assert target_config is not None or isinstance(target, torch.nn.Module), \
+        "target_config must be provided if target is not a nn.Module"
+
+    if base_config is None:
+        base_config = base.module.config
+    if target_config is None:
+        target_config = target.module.config
+
     # -------- state-dicts ----------------------------------------------------
     if isinstance(base, torch.nn.Module):
         base = base.state_dict()
     _target = _ddp_proof_deepcopy(target)
 
-    base_grouping = get_gpt_grouping(base)
-    tgt_grouping  = get_gpt_grouping(_target)
+    base_grouping = get_gpt_grouping(base, config=base_config)
+    tgt_grouping  = get_gpt_grouping(_target, config=target_config)
 
     # -------- check width multiplier (must be integer) ----------------------
     base_n   = base_grouping["metadata"]["n_embed"]
@@ -135,14 +111,16 @@ def hyperclone(
     if tgt_n < base_n:
         raise ValueError("Embedding dimension multiplier must be >= 1")
 
-    # -------- global params --------------------------------------------------
-    _clone_global_params(
-        global_params_map,
-        base_grouping,
-        tgt_grouping,
-        base, _target,
-        snr_db=snr_db,
-    )
+    # -------- embedding & unembedding (no scaling) --------------------------
+    for b_key, t_key in zip(
+        base_grouping["embedding"], tgt_grouping["embedding"]
+    ):
+        clone_embedding_no_scale(base, _target, b_key, t_key, snr_db)
+
+    for b_key, t_key in zip(
+        base_grouping["unembedding"], tgt_grouping["unembedding"]
+    ):
+        clone_embedding_no_scale(base, _target, b_key, t_key, snr_db)
 
     # -------- final LN -------------------------------------------------------
     for b_ln, t_ln in zip(
@@ -153,7 +131,7 @@ def hyperclone(
             clone_and_replace_vector(base, _target, b_ln, t_ln, snr_db=snr_db)
 
     # -------- positional embedding ------------------------------------------
-    if "transformer.wpe.weight" in base and "transformer.wpe.weight" in _target:
+    if "positional_embedding" in base_grouping and "positional_embedding" in tgt_grouping:
         clone_positional_embedding(base, _target, snr_db=snr_db)
 
     # -------- per-layer cloning ---------------------------------------------

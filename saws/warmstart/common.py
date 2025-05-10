@@ -7,8 +7,23 @@ import torch
 import re
 from typing import Dict, Any, Union
 
+
+
+def extract_config(config):
+    config = config if isinstance(config, dict) else config.__dict__
+    return {
+        "intermediate_size": config["intermediate_size"] if "intermediate_size" in config else None,
+        "n_embed": config["n_embd"] if "n_embd" in config else None,
+        "n_head": config["n_head"],
+        "n_layer": config["n_layer"],
+        "block_size": config["block_size"],
+        "head_size": config["head_size"] if "head_size" in config else None,
+    }
+
+
 def get_gpt_grouping(
-    state_dict: Dict[str, torch.Tensor]
+    state_dict: Dict[str, torch.Tensor],
+    config: Union[None, Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Groups a GPT-style state_dict into:
@@ -29,6 +44,7 @@ def get_gpt_grouping(
          "n_head": int or None,
          "head_size": int or None,
       },
+      "positional_embedding": "transformer.wpe.weight",
       "embedding": ["transformer.wte.weight"],
       "unembedding": ["lm_head.weight"],
       "layernorms": {
@@ -65,7 +81,9 @@ def get_gpt_grouping(
             "n_embed": None,      # e.g. 768, 1024...
             "n_head": None,
             "head_size": None,
+            "intermediate_size": None,
         },
+        "positional_embedding": None,
         "embedding": [],
         "unembedding": [],
         "layernorms": {
@@ -81,6 +99,8 @@ def get_gpt_grouping(
         "mlp_out": {},
         "mlp_out_bias": {},
     }
+
+    config = extract_config(config) if config else None
 
     # ----------------------------------------------------------------
     # 2) Identify "global" or "top-level" keys
@@ -104,7 +124,11 @@ def get_gpt_grouping(
     if "transformer.wpe.weight" in state_dict:
         pos_emb = state_dict["transformer.wpe.weight"]
         grouping["metadata"]["block_size"] = pos_emb.shape[0]
-    # TODO: implement this?
+
+        assert grouping["metadata"]["block_size"] == config["block_size"] if config else None, \
+            f"block_size mismatch: {grouping['metadata']['block_size']} vs {config['block_size'] if config else None}"
+        
+        grouping["positional_embedding"] = "transformer.wpe.weight"
 
     # ----------------------------------------------------------------
     # 3) Detect how many layers from "transformer.h.{i}."
@@ -122,6 +146,8 @@ def get_gpt_grouping(
 
     n_layers = max(layer_indices) + 1  # e.g. if h.0..h.7 => 8 layers
     grouping["metadata"]["n_layers"] = n_layers
+    assert n_layers == config["n_layer"] if config else None, \
+        f"n_layers mismatch: {n_layers} vs {config['n_layer'] if config else None}"
 
     # ----------------------------------------------------------------
     # 4) Guess n_embed (model dim) from attn_in shape
@@ -139,14 +165,11 @@ def get_gpt_grouping(
         grouping["metadata"]["n_embed"] = None
 
     # ----------------------------------------------------------------
-    # 5) Attempt to guess n_head & head_size
+    # 5)n_head & head_size & intermediate_size
     # ----------------------------------------------------------------
-    # TODO: implement this
-    print(f"Warning: n_head and head_size not found in state_dict. ")
-    print(f"Assuming n_head = 8 and head_size = n_embed // 8")
-    DEFAULT_HEAD_SIZE = 64    
-    grouping["metadata"]["head_size"] = DEFAULT_HEAD_SIZE
-    grouping["metadata"]["n_head"] = n_embed // DEFAULT_HEAD_SIZE
+    grouping["metadata"]["n_head"] = config["n_head"] if config else None
+    grouping["metadata"]["head_size"] = n_embed // grouping["metadata"]["n_head"] if grouping["metadata"]["n_head"] else None
+    grouping["metadata"]["intermediate_size"] = config["intermediate_size"] if config else None
 
     # ----------------------------------------------------------------
     # 6) For each layer, gather norm, attn, mlp
@@ -508,125 +531,3 @@ def plot_hypercloned_heatmaps(
     plt.tight_layout()
     # plt.show()
     plt.savefig("hypercloned_heatmaps.png")
-
-# def plot_heatmap(data: torch.Tensor, ax: plt.Axes, title: str, vlims: list[float] = None):
-#     """
-#     Plots a single tensor as a heatmap on a given Axes object.
-
-#     Args:
-#         data (torch.Tensor): The tensor to plot (1D or 2D).
-#         ax (plt.Axes): The matplotlib Axes to draw on.
-#         title (str): Title string for the subplot.
-#         vlims (list[float], optional): [vmin, vmax] range for colormap. Defaults to None.
-#     """
-#     if data.ndim == 1:
-#         # For 1D, reshape into a single row so we can visualize it in a heatmap
-#         data_2d = data.unsqueeze(0)
-#     else:
-#         data_2d = data
-
-#     sns.heatmap(
-#         data_2d.cpu().numpy(),
-#         ax=ax,
-#         vmin=vlims[0] if vlims else None,
-#         vmax=vlims[1] if vlims else None
-#     )
-#     ax.set_title(title)
-
-
-# def vis(
-#         base: torch.nn.Module | dict,
-#         target: torch.nn.Module | dict,
-#         hyperclone_fn: callable,
-#         outpath: str = "/work/dlclarge1/mallik-warmstarting/misc/janowski/code/warmstarting_exps/playground/hyperclone_vis.png"
-#     ):
-#     """
-#     1. Calls the hypercloning function on base -> target.
-#     2. Picks a random layer from the base model.
-#     3. Gathers 4 groups of keys from that layer (biases, embeddings, weights_hidden, weights_attn).
-#     4. Randomly selects one parameter from each group.
-#     5. Plots heatmaps of (base vs. cloned-target) in a 2-column layout for each group.
-#     6. Saves the figure and prints the save path.
-
-#     Args:
-#         base (torch.nn.Module | dict): Smaller/base model or state dict.
-#         target (torch.nn.Module | dict): Larger/target model or state dict.
-#         hyperclone_fn (callable): The hypercloning function, e.g. `hyperclone(base, target, ...)`.
-#         outpath (str): File path to save the resulting figure.
-#     """
-#     # 1) Perform hypercloning (returns a cloned dictionary if retain_type=False)
-#     #    or a cloned model if retain_type=True. We'll force retain_type=False so we get a dict.
-#     cloned_target_sd = hyperclone_fn(base, target, retain_type=False)
-
-#     # Convert base to a state dict if it's a module
-#     base_sd = base.state_dict() if isinstance(base, torch.nn.Module) else base
-
-#     # 2) Find all layer keys in the base so we can pick a random layer
-#     layer_keys = [k for k in base_sd.keys() if "transformer.h." in k]
-#     if not layer_keys:
-#         raise ValueError("No layer keys found in the base model. Cannot select a random layer.")
-
-#     # Example: parse the layer index from something like: "transformer.h.0.mlp.fc.weight"
-#     layer_idxs = set(int(k.split(".")[2]) for k in layer_keys)
-#     layer_idx = random.choice(list(layer_idxs))
-
-#     # 3) Gather the parameter groups for the chosen layer
-#     grouped_keys = gather_layerwise_keys(layer_idx, base_sd)
-
-#     # 4) We'll define the groups we want to visualize in a specific order:
-#     groups = [
-#         ("biases", grouped_keys["biases"]),
-#         ("embeddings", grouped_keys["embeddings"]),
-#         ("weights_hidden", grouped_keys["weights_hidden"]),
-#         ("weights_attn", grouped_keys["weights_attn"]),
-#     ]
-
-#     # We'll plot everything on a 4-row × 2-column grid:
-#     n_rows = len(groups)
-#     n_cols = 2
-#     fig, axes = plt.subplots(n_rows, n_cols, figsize=(8, 3 * n_rows))
-
-#     for row_idx, (group_name, keys) in enumerate(groups):
-#         # Some groups (e.g. embeddings) might be a nested list ([embedding_key, output_key]),
-#         # so flatten if needed
-#         if isinstance(keys, list) and len(keys) > 0 and isinstance(keys[0], list):
-#             # Flatten it
-#             flattened = []
-#             for sub in keys:
-#                 if isinstance(sub, list):
-#                     flattened.extend(sub)
-#                 else:
-#                     flattened.append(sub)
-#             keys = flattened
-
-#         # If there's nothing in the group, skip
-#         if not keys:
-#             print(f"[vis] Warning: no keys found for group '{group_name}'")
-#             continue
-
-#         # pick a random key from this group
-#         random_selection = random.choice(keys)
-
-#         # if that key isn't in base or cloned_target, skip
-#         if random_selection not in base_sd or random_selection not in cloned_target_sd:
-#             print(f"[vis] Warning: '{random_selection}' not found in base or cloned_target.")
-#             continue
-
-#         # get the actual tensors
-#         tensor_base = base_sd[random_selection]
-#         tensor_clone = cloned_target_sd[random_selection]
-
-#         # left column = base, right column = cloned
-#         ax_left = axes[row_idx, 0]
-#         ax_right = axes[row_idx, 1]
-
-#         plot_heatmap(tensor_base, ax_left, f"{group_name} - base\n({random_selection})")
-#         plot_heatmap(tensor_clone, ax_right, f"{group_name} - target\n({random_selection})")
-
-#     plt.tight_layout()
-#     plt.savefig(outpath)
-#     plt.show()
-#     print(f"Saved visualization to '{outpath}'")
-
-
-

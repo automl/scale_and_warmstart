@@ -2,6 +2,7 @@ import torch
 import math
 from typing import Tuple
 
+
 def _repeat_and_crop(
     W: torch.Tensor,
     repeats: Tuple[int, int],
@@ -13,22 +14,42 @@ def _repeat_and_crop(
     r_rows, r_cols = repeats
     W_rep = W.repeat(r_rows, r_cols)          # overshoot
     return W_rep[: out_shape[0], : out_shape[1]].clone()   # crop
-# --------------------------------------------------------------------------- #
-# helpers
-# --------------------------------------------------------------------------- #
-import math
-import torch
-from typing import Tuple
 
-def _repeat_and_crop(
-    W: torch.Tensor,
-    repeats: Tuple[int, int],
-    out_shape: Tuple[int, int],
-) -> torch.Tensor:
-    """Repeat `W` by `repeats` and crop to `out_shape`."""
-    r_rows, r_cols = repeats
-    return W.repeat(r_rows, r_cols)[: out_shape[0], : out_shape[1]].clone()
 
+# --------------------------------------------------------------------------- #
+# helper: embedding / un‑embedding cloning *without* column scaling
+# --------------------------------------------------------------------------- #
+def clone_embedding_no_scale(
+    base_sd: dict,
+    target_sd: dict,
+    bkey: str,
+    tkey: str,
+    snr_db: float | None = None,
+    **_,
+) -> None:
+    """
+    Clone `bkey → tkey` but keep the numerical scale when the width (D) grows.
+
+    Strategy:  transpose → clone as a **row** expansion (no scaling) → transpose back
+    """
+    if bkey not in base_sd or tkey not in target_sd:
+        return
+
+    tmp_bk, tmp_tk = bkey + "_T", tkey + "_T"
+    tmp_base   = {tmp_bk: base_sd[bkey].T.contiguous()}
+    tmp_target = {tmp_tk: target_sd[tkey].T.contiguous()}
+
+    # reuse the regular matrix logic on the transposed tensors
+    clone_and_replace_matrix(
+        base_sd   = tmp_base,
+        target_sd = tmp_target,
+        bkey      = tmp_bk,
+        tkey      = tmp_tk,
+        snr_db    = snr_db,
+    )
+
+    # write the cloned weight back in its original orientation
+    target_sd[tkey] = tmp_target[tmp_tk].T.to(base_sd[bkey].device)
 
 # --------------------------------------------------------------------------- #
 # 1. Matrix cloning  (supports fractional factors)
@@ -178,23 +199,6 @@ def clone_positional_embedding(
     target_sd[tkey] = pe_rep.to(src.device)
 
 
-def scale_linear_layer(layer: torch.nn.Linear, scaler: float):
-    """
-    Scales the parameters of 'layer' so that its output is multiplied by 'scaler'.
-
-    Arguments:
-        layer:
-            Linear layer to be scaled.
-        scaler:
-            Value to multiply the layer output.
-
-    Returns:
-        None.
-    """
-    layer.weight.data *= scaler
-    if layer.bias is not None:
-        layer.bias.data *= scaler
-
 
 def get_noise_with_snr(weight: torch.tensor, snr_db: float):
     """
@@ -219,69 +223,9 @@ def get_noise_with_snr(weight: torch.tensor, snr_db: float):
     return noise.to(weight.dtype)
 
 
-def add_noise(weight, block_shape, snr_db):
-    """
-    Repeatedly adds and subtracts noise to 'block_shape' blocks within 'weight'.
-
-    The noise is applied in alternating blocks of 'block_shape'.
-    Below are several illustrations:
-
-    Examples 1 & 2, even repetition of columns:
-    +-------+-------+        +-------+-------+
-    |   W   |   W   |        | W+N1  | W-N1  |
-    +-------+-------+   -->  +-------+-------+
-    |   W   |   W   |        | W+N2  | W-N2  |
-    +-------+-------+        +-------+-------+
-
-    +-------+-------+-------+-------+        +-------+-------+-------+-------+
-    |   W   |   W   |   W   |   W   |        | W+N1  | W-N1  | W+N2  | W-N2  |
-    +-------+-------+-------+-------+   -->  +-------+-------+-------+-------+
-    |   W   |   W   |   W   |   W   |        | W+N3  | W-N3  | W+N4  | W-N4  |
-    +-------+-------+-------+-------+        +-------+-------+-------+-------+
-
-    Example 3, odd repetition of columns:
-    +-------+-------+-------+        +-------+-------+-------+
-    |   W   |   W   |   W   |        | W+N1  | W-N1  |   W   |
-    +-------+-------+-------+   -->  +-------+-------+-------+
-    |   W   |   W   |   W   |        | W+N2  | W-N2  |   W   |
-    +-------+-------+-------+        +-------+-------+-------+
-
-    Arguments:
-        weight:
-            Signal tensor.
-        block_shape:
-            Shape of the block to which noise is added or subtracted.
-        snr_db:
-            Signal-to-noise ratio in decibels.
-
-    Returns:
-        Noisy weight.
-    """
-    assert weight.shape[0] % block_shape[0] == 0
-    assert weight.shape[1] % block_shape[1] == 0
-    n_repeat_0 = weight.shape[0] // block_shape[0]
-    n_repeat_1 = weight.shape[1] // block_shape[1]
-    if weight.ndim == 2:
-        for n0 in range(n_repeat_0):
-            start0 = n0 * block_shape[0]
-            end0 = start0 + block_shape[0]
-            for n1 in range(n_repeat_1 // 2):
-                start1 = 2 * n1 * block_shape[1]
-                end1 = start1 + block_shape[1]
-                start2 = (2 * n1 + 1) * block_shape[1]
-                end2 = start2 + block_shape[1]
-                noise = get_noise_with_snr(weight[start0:end0, start1:end1], snr_db)
-                weight[start0:end0, start1:end1] += noise
-                weight[start0:end0, start2:end2] -= noise
-        return weight
-    else:
-        for n0 in range(weight.shape[0]):
-            weight[n0] = add_noise(weight[n0], block_shape[1:], snr_db)
-        return weight
-
-global_params_map = {
-    "embedding": clone_and_replace_matrix,
-    "unembedding": clone_and_replace_matrix,
+embedding_params_map = {
+    "embedding":   clone_embedding_no_scale,
+    "unembedding": clone_embedding_no_scale,
 }
 attn_params_map = {
     "attn_in": clone_and_replace_matrix, 
