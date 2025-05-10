@@ -13,6 +13,7 @@ from saws.warmstart.utils import (
     zero_centered_mup_perturb,
 )
 from saws.warmstart.hyperclone import hyperclone
+from saws.warmstart.net2net import net2net
 
 WARMSTARTING_MAP = {
     # Adds 0 to the extra dimensions in the target model.
@@ -126,13 +127,6 @@ WARMSTARTING_MAP = {
         mup_init=True,
         shrinking_factor=1,
         active_layer="readout",
-    ),
-    # Net2Net
-    "net2net": partial(
-        shrink_and_perturb,
-        warm_type="slice",
-        mup_init=False,
-        shrinking_factor=1,
     ),
     # WS slicing with no-shrink snp
     "snp_slice_with_mup_no_shrink": partial(
@@ -270,7 +264,8 @@ WARMSTARTING_MAP = {
     ),
     # hypercloning TODO: only for testing, should be extended to snp
     "hyperclone": hyperclone,
-
+    # net2net
+    "net2net": net2net,
 
     ########################
     # # layer-wise influence

@@ -1,6 +1,7 @@
 import lightning as L
 from pathlib import Path
 from typing import Any
+import yaml
 
 from saws.checkpointer import CheckpointManager
 from saws.config.warmstart_config import WarmstartConfig
@@ -36,6 +37,11 @@ class Warmstarter:
             state=None,  # `None` here ensures `_states` does not overwrite the `state` values
             train_step=self.warmstart_config.warmstarting_args.get("base_model_step", None),
         )
+        # Load model config for more complicated warmstarting methods
+
+        post_init_config = Path(self.warmstart_config.base_model_path) / "train_config_post_init.yaml"
+        with post_init_config.open("r") as file:
+            base_model_config = yaml.safe_load(file)['model_config']
         # if `restart_dataloader` is True, the train tokens seen would correspond to the value 
         # loaded from the base model checkpoint
         if self.warmstart_config.restart_dataloader:
@@ -43,7 +49,7 @@ class Warmstarter:
             _states["train_tokens"] = 0
 
         # Execute the warmstart function (a partial function)
-        self.warmstart_config.warmer()(_states["model"], self.target_model)
+        self.warmstart_config.warmer()(_states["model"], self.target_model, base_config=base_model_config)
         _states["model"] = self.target_model
 
         _valid_state_list = self.valid_warmstart_state_candidates
