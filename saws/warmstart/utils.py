@@ -618,6 +618,21 @@ def auto_snp(
     **kwargs,
 ) -> torch.nn.Module | dict:
     """ Adjusts shrinking/scaling of weights at a per-tensor level. 
+
+    Not the exact-SnP, but instead more like PnS. 
+    Steps: `base` is grown with zeros --> `pertubation` matrix added to it --> entire `target` shrunk
+    Adjustment step: subtract an estimated mean value from this resultant `target` matrix
+
+    The idea is to ensure that the final target adheres to N(0, 1/d_target).
+    To achieve this, a `N(0, 1/d_target)` is added to the Base-Pad0. A corresponding lambda_shrink,
+    is calculated to scale this: lambda_shrink * (N(0, 1/d_target) + Base-Pad0) + adjustment_mean
+
+    Here, the first term creates a matrix that slightly pads the base weights with 0, 
+    perturbs-and-shrinks the target weights. 
+    This creates a weight matrix distributed as N(some_mean, 1/d_target).
+
+    The adjustment matrix is created as N(some_mean, 0), or as a mean vector/matrix.
+    Subtracting this from the target yields a final weight distributed as N(0, 1/d).
     """    
     assert active_layer is None, "active_layer: str -> not implemented yet!"
     assert mask_base is None, "mask_base: str -> not implemented yet!"
@@ -652,7 +667,7 @@ def auto_snp(
         # scaling/shrinking weight
         _target *= _lambda_shrink
         # adjust mean from the weight
-        _target += _mean_to_adjust
+        _target -= _mean_to_adjust
         target_state_dict[name] = _target
 
     if retain_type:
@@ -668,6 +683,8 @@ def auto_snp(
 def _find_width(
     model: torch.nn.Module | dict,
 ) -> int:
+    """ Returns width, calculated as the dimension of 1-D weights, such as bias, norms, etc.
+    """
     if isinstance(model, torch.nn.Module):
         model = model.state_dict()
     for _, param in model.items():
@@ -683,6 +700,14 @@ def _get_shrinking_factor(
     target_tensor: torch.Tensor,
     d_target: int,
 ) -> float:
+    """Calculates the `shrinking_factor` dynamically, given a base and target tensors.
+    
+    lambda_shrink = sqrt(
+        total size of desired target * variance of desired target /
+        (total size of base * variance of base + total size of desired target * variance of desired target)
+    )
+    NOTE: variance of desired target = 1/d_target, where d_target is the width of the target model.
+    """
     _numerator = np.prod(target_tensor.shape) * (1 / d_target)
     _denominator = np.prod(base_tensor.shape) * base_tensor.std()**2 + _numerator
     shrinking_factor = np.sqrt(_numerator / _denominator)
@@ -698,6 +723,17 @@ def _get_mean_to_adjust(
     shrinking_factor: int,
     desired_mean: float = 0,
 ) -> float:
+    """Calculates the mean of the resulting `target` when enforcing 1/d_target as variance.
+
+    This mean is accordingly adjusted from the grown-perturbed-shrunk target tensor.
+
+    _adjusted_mean = (
+        lambda_shrink * ((total size of base * mean of base) + (total size of desired target * mean of desired target)) /
+        total size of desired targe
+    ) 
+
+    NOTE: mean of desired target = 0.
+    """
     _mean = shrinking_factor * (
         np.prod(base_tensor.shape) * base_tensor.mean() + 
         np.prod(target_tensor.shape) * desired_mean
