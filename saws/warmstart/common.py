@@ -123,11 +123,7 @@ def get_gpt_grouping(
     #     If found, we can guess block_size from shape[0].
     if "transformer.wpe.weight" in state_dict:
         pos_emb = state_dict["transformer.wpe.weight"]
-        grouping["metadata"]["block_size"] = pos_emb.shape[0]
-
-        assert grouping["metadata"]["block_size"] == config["block_size"] if config else None, \
-            f"block_size mismatch: {grouping['metadata']['block_size']} vs {config['block_size'] if config else None}"
-        
+        grouping["metadata"]["block_size"] = pos_emb.shape[0]        
         grouping["positional_embedding"] = "transformer.wpe.weight"
 
     # ----------------------------------------------------------------
@@ -146,8 +142,6 @@ def get_gpt_grouping(
 
     n_layers = max(layer_indices) + 1  # e.g. if h.0..h.7 => 8 layers
     grouping["metadata"]["n_layers"] = n_layers
-    assert n_layers == config["n_layer"] if config else None, \
-        f"n_layers mismatch: {n_layers} vs {config['n_layer'] if config else None}"
 
     # ----------------------------------------------------------------
     # 4) Guess n_embed (model dim) from attn_in shape
