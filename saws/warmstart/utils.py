@@ -1,5 +1,6 @@
 from copy import deepcopy
 import math
+import numpy as np
 from pathlib import Path
 import re
 import torch
@@ -34,7 +35,7 @@ def split_architecture(keys):
                 layers.setdefault(layer_index, []).append(key)
             else:
                 layers.setdefault(layer_name, []).append(key)
-
+    
     return layers
 
 
@@ -500,6 +501,8 @@ def shrink_and_perturb(
     elif warm_type == "clone":
         _mirror = kwargs["mirror"] if "mirror" in kwargs else False
         _target = clone_base_to_target(base, target, mirror=_mirror, retain_type=False)
+    elif warm_type == "auto_snp":
+        return auto_snp(base, target, active_layer=None, mup_init=True, mask_base=None)
     else:
         raise ValueError(f"Invalid warm_type: {warm_type}.")
 
@@ -604,3 +607,99 @@ def zero_centered_mup_perturb(
         return target
     else:
         return target_state_dict
+
+
+def auto_snp(
+    base: torch.nn.Module | dict,
+    target: torch.nn.Module | dict,
+    retain_type: bool = True,
+    active_layer: str = None,
+    mask_base: bool = None,
+    **kwargs,
+) -> torch.nn.Module | dict:
+    """ Adjusts shrinking/scaling of weights at a per-tensor level. 
+    """    
+    assert active_layer is None, "active_layer: str -> not implemented yet!"
+    assert mask_base is None, "mask_base: str -> not implemented yet!"
+
+    if isinstance(target, torch.nn.Module):
+        target_state_dict = target.state_dict()
+    else:
+        target_state_dict = target
+
+    d_base = _find_width(base)
+    d_target = _find_width(target_state_dict)
+    
+    for name, param in target_state_dict.items():
+        # calculate shrinking factor
+        _lambda_shrink = _get_shrinking_factor(
+            base[name],
+            target_state_dict[name],
+            d_target
+        )
+        # calculate mean to adjust finally
+        _mean_to_adjust = _get_mean_to_adjust(
+            base[name],
+            target_state_dict[name],
+            _lambda_shrink
+        )
+        # adding random perturbation to base-padded with zeros, adding base in, note the `+=`
+        _target = torch.normal(mean=0, std=np.sqrt(1/d_target), size=param.shape)
+        if base[name].ndim == 2:
+            _target[:base[name].shape[0], :base[name].shape[1]] += base[name]
+        else:
+            _target[:base[name].shape[0]] += base[name]
+        # scaling/shrinking weight
+        _target *= _lambda_shrink
+        # adjust mean from the weight
+        _target += _mean_to_adjust
+        target_state_dict[name] = _target
+
+    if retain_type:
+        if isinstance(target, torch.nn.Module):
+            target.load_state_dict(target_state_dict)
+        else:
+            target = target_state_dict
+        return target
+    else:
+        return target_state_dict
+
+
+def _find_width(
+    model: torch.nn.Module | dict,
+) -> int:
+    if isinstance(model, torch.nn.Module):
+        model = model.state_dict()
+    for _, param in model.items():
+        if param.ndim == 1:
+            return param.shape[0]
+        elif param.ndim == 2 and 1 in param.shape:
+            return max(param.shape)
+    raise ValueError(f"Could not extract width from the model as no 1-dim array was found!")
+
+
+def _get_shrinking_factor(
+    base_tensor: torch.Tensor,
+    target_tensor: torch.Tensor,
+    d_target: int,
+) -> float:
+    _numerator = np.prod(target_tensor.shape) * (1 / d_target)
+    _denominator = np.prod(base_tensor.shape) * base_tensor.std()**2 + _numerator
+    shrinking_factor = np.sqrt(_numerator / _denominator)
+    shrinking_factor = shrinking_factor.item() \
+        if isinstance(shrinking_factor, torch.Tensor) \
+        else shrinking_factor
+    return shrinking_factor
+
+
+def _get_mean_to_adjust(
+    base_tensor: torch.Tensor,
+    target_tensor: torch.Tensor,
+    shrinking_factor: int,
+    desired_mean: float = 0,
+) -> float:
+    _mean = shrinking_factor * (
+        np.prod(base_tensor.shape) * base_tensor.mean() + 
+        np.prod(target_tensor.shape) * desired_mean
+    ) / np.prod(target_tensor.shape)
+    return _mean.item()
