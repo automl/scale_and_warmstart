@@ -179,16 +179,8 @@ def init_state(
     )
 
     # TODO: how to init model weights correctly
-    if train_args.mup_base_shape:
-        fabric.print("Using MuP Optimizer")
-        states["optimizer"] = MuAdamW(
-            states["model"].parameters(),
-            lr=train_args.max_lr,
-            weight_decay=train_args.true_weight_decay,
-            betas=(train_args.adam_beta_1, train_args.adam_beta_2),
-            eps=train_args.adam_eps,
-        )
-    else:
+    if not train_args.mup_base_shape or train_args.use_global_learning_rate:
+        fabric.print(f"Using global learning rate with lr {train_args.max_lr}")
         states["optimizer"] = torch.optim.AdamW(
             states["model"].parameters(),
             lr=train_args.max_lr,
@@ -196,6 +188,16 @@ def init_state(
             betas=(train_args.adam_beta_1, train_args.adam_beta_2),
             eps=train_args.adam_eps,
         )
+    else:
+        fabric.print(f"Using MuP Optimizer with lr {train_args.max_lr}")
+        states["optimizer"] = MuAdamW(
+            states["model"].parameters(),
+            lr=train_args.max_lr,
+            weight_decay=train_args.true_weight_decay,
+            betas=(train_args.adam_beta_1, train_args.adam_beta_2),
+            eps=train_args.adam_eps,
+        )
+
 
     states["model"] = fabric.setup_module(states["model"])
     states["optimizer"] = fabric.setup_optimizers(states["optimizer"])

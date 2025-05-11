@@ -227,6 +227,8 @@ class TrainConfig(BaseConfig):
     """Adam epsilon."""
     independent_wd: bool = False
     "Whether to use independent weight decay during AdamW"
+    use_global_learning_rate: bool = False
+    """Whether to use global learning rate for all parameters."""
 
     # MuParam width
     mup_base_scales: dict[str, int] | int | None = None
