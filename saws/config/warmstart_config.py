@@ -323,6 +323,12 @@ WARMSTARTING_MAP = {
         mup_init=True,
         active_layer="embeddings",  # `snp_zeros` + mup only on embedding+unembedding layer
     ),
+    # new, automated, per-tensor, lambda_shrink
+    "auto_snp": partial(
+        shrink_and_perturb,
+        warm_type="auto_snp",
+    )
+
 }
     # "shrink_input_snp_zeros": partial(
     #     shrink_and_perturb,
