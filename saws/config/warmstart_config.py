@@ -14,6 +14,7 @@ from saws.warmstart.utils import (
 )
 from saws.warmstart.hyperclone import hyperclone
 from saws.warmstart.net2net import net2net
+from saws.warmstart.net2net_hyperclone import net2net_hyperclone
 
 WARMSTARTING_MAP = {
     # Adds 0 to the extra dimensions in the target model.
@@ -266,6 +267,7 @@ WARMSTARTING_MAP = {
     "hyperclone": hyperclone,
     # net2net
     "net2net": net2net,
+    "hyperclone_v2": net2net_hyperclone,
 
     ########################
     # # layer-wise influence
