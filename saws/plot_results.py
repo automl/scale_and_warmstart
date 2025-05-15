@@ -9,6 +9,7 @@ import seaborn as sns
 
 from matplotlib import pyplot as plt
 from saws.tblog_utils import create_res_recursive
+from saws.plot_utils import add_tail_highlight, dashed_rectangle
 
 DEFAULT_MARKER_STYLE = {
     "markersize": 6,
@@ -196,6 +197,7 @@ def collect_data_for_seeds(
         smoothing_window: int,
         use_first_stage_warmstarting: bool,
         recompute_results: bool,
+        calculate_perplexity: bool = False,
 ) -> pd.DataFrame:
     data_list = []
     for seed in seeds:
@@ -211,6 +213,10 @@ def collect_data_for_seeds(
 
             if smoothing:
                 data_seed = smooth_data(data_seed, smoothing_window, metric)
+
+            if calculate_perplexity and "Loss" in metric:
+                # Convert loss to perplexity
+                data_seed[metric] = np.exp(data_seed[metric])
 
             if not use_first_stage_warmstarting and data_seed['warmstart_stage'].max() > 1:
                 removed_data = data_seed[data_seed['warmstart_stage'] == 1]
@@ -249,10 +255,23 @@ def plot_results(
     subtitle: str | None = None,
     seeds: list[int] = [444],
     recompute_results: bool = False,
+    calculate_perplexity: bool = False,
+    highlight_tail_pct: float | None = None,
+    tail_style: dict | None = None,
 ) -> None:
     """
     Plots the results for the given result directories with matching run_names.
     """
+
+    if tail_style is None:
+        tail_style = {
+            "linewidth": 3,
+            "alpha": 0.9,
+            "zorder": 5,        # draw on top
+            "linestyle": "-",    # keep solid to avoid new legend entry
+        }
+
+    tail_coordinates = []
     results_dirs = [Path(results_dir) for results_dir in results_dirs]
 
     for run_name, results_dir, style in zip(run_names, results_dirs, styles):
@@ -266,6 +285,7 @@ def plot_results(
             smoothing_window=smoothing_window,
             use_first_stage_warmstarting=use_first_stage_warmstarting,
             recompute_results=recompute_results,
+            calculate_perplexity=calculate_perplexity,
         )
 
         data.replace([np.inf, -np.inf], np.nan, inplace=True)
@@ -281,6 +301,27 @@ def plot_results(
 
         sns.lineplot(data=data, x=x_axis, y=metric, label=run_name, ax=ax, errorbar='se', **style)
 
+        if highlight_tail_pct:
+
+            ax_ins, coordinates = add_tail_highlight(
+                ax,                       # host axis
+                frac=highlight_tail_pct,  # fraction of data to highlight
+                x_scale="log",
+                inset=True,               # False for only the rectangle
+            )
+            tail_coordinates.append(coordinates)
+
+    if highlight_tail_pct:
+        # add dashed rectangle to host axis
+        x0s, y0s, x1s, y1s = [], [], [], []
+        for x0, y0, x1, y1 in tail_coordinates:
+            x0s.append(x0)
+            y0s.append(y0)
+            x1s.append(x1)
+            y1s.append(y1)
+
+        dashed_rectangle(ax, ax_ins, min(x0s), min(y0s), max(x1s), max(y1s))
+
     if remove_x_labels:
         ax.set_xlabel("")
     else:
@@ -288,8 +329,11 @@ def plot_results(
 
     if remove_y_labels:
         ax.set_ylabel("")
+    elif calculate_perplexity:
+        ax.set_ylabel(f"Perplexity of {metric}", fontsize=21)
     else:
         ax.set_ylabel(metric, fontsize=21)
+
     if remove_legend:
         ax.get_legend().remove()
     else:
@@ -349,6 +393,7 @@ def plot_all_results(
     subtitle: str | None = None,
     filename: str | None = None,
     seeds: list[int] = [444],
+    calculate_perplexity: bool = False,
 ) -> None:
     """
     Plots all variations of axes and metrics for the results for the given result directories.
@@ -388,6 +433,7 @@ def plot_all_results(
                 x_scale=x_scale,
                 subtitle=subtitle,
                 seeds=seeds,
+                calculate_perplexity=calculate_perplexity,
             )
             plt.tight_layout()
 
@@ -464,6 +510,9 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--remove_legend",
                         action="store_true",
                         help="Removes the legend.")
+    parser.add_argument("--calculate_perplexity",
+                        action="store_true",
+                        help="Whether to calculate the perplexity of the metric (applied for loss only).")
     parser.add_argument("--y_limits",
                         type=float,
                         nargs=2,
@@ -536,4 +585,5 @@ if __name__ == "__main__":
         subtitle=args.subtitle,
         filename=args.filename,
         seeds=args.seeds,
+        calculate_perplexity=args.calculate_perplexity,
     )
