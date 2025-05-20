@@ -238,8 +238,8 @@ def calculate_flops(steps: pd.Series, info: dict) -> pd.Series:
     Calculates the number of FLOPs for each step based on the 6ND formula used in
     https://arxiv.org/pdf/2203.15556 and https://arxiv.org/pdf/2001.08361
     """
-    tokens_per_step = info['scales']['block_size'] * info['effective_batch_size']
-    parameters = info['parameters']
+    tokens_per_step = float(info['scales']['block_size'] * info['effective_batch_size'])
+    parameters = float(info['parameters'])
     return steps * (tokens_per_step * parameters * 6)
 
 
