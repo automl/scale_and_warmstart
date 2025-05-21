@@ -306,9 +306,9 @@ def plot_results(
                 ax,                       # host axis
                 frac=highlight_tail_pct,  # fraction of data to highlight
                 x_scale="log",
-                rect_colour="crimson",
+                # rect_colour="crimson",
                 inset=True,               # False for only the rectangle
-                connect=False,
+                # connect=False,
             )
 
     if remove_x_labels:
