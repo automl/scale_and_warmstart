@@ -10,6 +10,7 @@ import seaborn as sns
 from matplotlib import pyplot as plt
 from saws.tblog_utils import create_res_recursive
 from saws.plot_utils import add_tail_highlight, dashed_rectangle
+from saws.plot_utils import add_tail_highlight
 
 DEFAULT_MARKER_STYLE = {
     "markersize": 6,
@@ -256,8 +257,8 @@ def plot_results(
     seeds: list[int] = [444],
     recompute_results: bool = False,
     calculate_perplexity: bool = False,
-    highlight_tail_pct: float | None = None,
-    tail_style: dict | None = None,
+    highlight_tail_pct: float | None = None,   
+    tail_style: dict | None = None, 
 ) -> None:
     """
     Plots the results for the given result directories with matching run_names.
@@ -271,7 +272,6 @@ def plot_results(
             "linestyle": "-",    # keep solid to avoid new legend entry
         }
 
-    tail_coordinates = []
     results_dirs = [Path(results_dir) for results_dir in results_dirs]
 
     for run_name, results_dir, style in zip(run_names, results_dirs, styles):
@@ -302,25 +302,14 @@ def plot_results(
         sns.lineplot(data=data, x=x_axis, y=metric, label=run_name, ax=ax, errorbar='se', **style)
 
         if highlight_tail_pct:
-
-            ax_ins, coordinates = add_tail_highlight(
+            add_tail_highlight(
                 ax,                       # host axis
                 frac=highlight_tail_pct,  # fraction of data to highlight
                 x_scale="log",
+                rect_colour="crimson",
                 inset=True,               # False for only the rectangle
+                connect=False,
             )
-            tail_coordinates.append(coordinates)
-
-    if highlight_tail_pct:
-        # add dashed rectangle to host axis
-        x0s, y0s, x1s, y1s = [], [], [], []
-        for x0, y0, x1, y1 in tail_coordinates:
-            x0s.append(x0)
-            y0s.append(y0)
-            x1s.append(x1)
-            y1s.append(y1)
-
-        dashed_rectangle(ax, ax_ins, min(x0s), min(y0s), max(x1s), max(y1s))
 
     if remove_x_labels:
         ax.set_xlabel("")
