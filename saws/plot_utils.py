@@ -116,7 +116,7 @@ def add_tail_highlight(
     # inset formatting
     ax_ins.set_xlim(x0, x1)
     ax_ins.set_ylim(y0, y1)
-    # ax_ins.set_xticks([]); ax_ins.set_yticks([])
+    ax_ins.set_xticks([]) 
 
     def _write(ax, ylo, yhi, fmt='%.2f', fontsize=10, xpad=0.03, inside=False):
         """Print two numbers inside *ax* at the left edge (axes coords)."""
