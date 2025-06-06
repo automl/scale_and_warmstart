@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import os
 from itertools import islice
-import time
+import numpy as np
 from pathlib import Path
+import time
 from typing import Any, Dict
 
 import lightning as L
@@ -211,12 +212,18 @@ def init_state(
 
     # handling `save_wsd` checkpointing
     if train_args.save_wsd:
+        # adding the WSD steps
         train_args.save_step_list = [
             0,
             train_args.lr_scheduler.n_warmup,
             train_args.lr_scheduler.n_middle,
             train_args.lr_scheduler.max_steps,
         ]
+        # add checkpoints at 10%, 25%, 50%, 70%, 90%
+        train_args.save_step_list.extend(
+            (np.array([0.1, 0.25, 0.5, 0.7, 0.9, 0.95]) * train_args.lr_scheduler.max_steps).tolist()
+        )
+        train_args.save_step_list = [int(s) for s in sorted(train_args.save_step_list)]
 
     # creating the checkpoint controller
     ckpt_manager = CheckpointManager(
