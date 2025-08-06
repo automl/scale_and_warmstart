@@ -65,6 +65,7 @@ def main(
 
     micro_batch_size = train_args.micro_batch_size
     block_size = train_args.block_size
+    num_workers_data_loader = train_args.num_workers_data_loader
 
     fabric.print(f"Number of trainable parameters: {train_args.trainable_params:,}")
 
@@ -73,6 +74,7 @@ def main(
         batch_size=micro_batch_size,
         block_size=block_size,
         access_internet=access_internet,
+        num_workers=num_workers_data_loader
     )
 
     train_dataloader = data.data_loaders["train"]

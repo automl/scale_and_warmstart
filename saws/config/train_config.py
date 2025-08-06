@@ -169,6 +169,8 @@ class TrainConfig(BaseConfig):
     """Number of accumulation iters per device."""
     devices: int | str = "auto"
     """The number of devices to be trained on."""
+    num_workers_data_loader: int = 1
+    """Number of workers for the data loader. Set to 0 to disable multiprocessing (fixes pickling error)."""
 
     # model config
     model_config: ConfigWrapper | Config | None = None
