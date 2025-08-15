@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import math
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -183,7 +184,7 @@ def smooth_data(data: pd.DataFrame, smoothing_window: int, metric: str) -> pd.Da
         current_stage = current_stage.interpolate().bfill().ffill()
         # current_stage.loc[:, metric] = current_stage[metric].rolling(smoothing_window, min_periods=1).mean()
         current_stage.loc[:, metric] = current_stage[metric].rolling(smoothing_window, win_type='gaussian',
-                                                                     min_periods=1).mean(std=smoothing_window / 10)
+                                                                     min_periods=1).mean(std=math.ceil(smoothing_window / 10.))
         # current_stage.loc[:, metric] = current_stage[metric].ewm(alpha=0.01).mean()
         data.loc[data['warmstart_stage'] == warmstart_stage] = current_stage
     return data
