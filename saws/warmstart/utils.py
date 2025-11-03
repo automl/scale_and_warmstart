@@ -1,10 +1,9 @@
-from copy import deepcopy
 import math
-import numpy as np
-from pathlib import Path
 import re
-import torch
+import warnings
 
+import numpy as np
+import torch
 
 DEFAULT_SHRINKING_FACTOR = 0.4  # from literature, TODO: cite here.
 DEFAULT_PERTURBATION_FACTOR = 0.1  # from literature, TODO: cite here.
@@ -57,8 +56,10 @@ def _check_warmstart_dicts(base: dict, target: dict) -> None:
         base: The base dictionary.
         target: The target dictionary.
     """
-    assert sorted(base.keys()) == sorted(target.keys()), \
-        "The keys of the base and target models must match."
+    assert set(base.keys()) <= set(target.keys()), \
+        "The keys of the base model must be a subset of the target model."
+    if sorted(base.keys()) != sorted(target.keys()):
+        warnings.warn("The base model keys are not a perfect match with the target model keys.")
 
 
 def _is_active_layer(layer: str, active_layer: str) -> bool:
@@ -355,7 +356,7 @@ def pad_zeros_model(
 
     _check_warmstart_dicts(base, _target)
 
-    for k in _target.keys():
+    for k in base.keys():
         if not _is_active_layer(k, active_layer):
             continue
         # Pad the base tensor with zeros to match the target tensor shape
@@ -472,7 +473,7 @@ def shrink_and_perturb(
     The `base` model is applied first as per the `warm_type` selected.
     Subsequently, given the `shrinking_factor`, the target model is scaled, and given the
     `perturbation_sigma`, the scaled weights are perturbed.
-    The defaults of `shrinking_factor=0.4` and `perturbation_sigma=0.1` are set as per the default 
+    The defaults of `shrinking_factor=0.4` and `perturbation_sigma=0.1` are set as per the default
     values from the official PyTorch implementation of SNP: https://github.com/JordanAsh/warm_start
     Also used in the papers: https://arxiv.org/abs/2206.10011 and https://arxiv.org/abs/2307.15621
 
@@ -486,11 +487,11 @@ def shrink_and_perturb(
         mup_init (bool): Whether to use μP initialization instead of zeros.
         retain_type (bool): Whether to retain the type of the target model.
         active_layer (str): The layer to apply the warmstarting to.
-            If not None, the chosen layer will be the only one to be warmstarted and other will 
+            If not None, the chosen layer will be the only one to be warmstarted and other will
             receive the standard initialization specified by the routine.
             Can be ["input", "hidden", "readout"].
         mask_base (bool): Whether to mask the base model before applying shrink-and-perturb.
-    
+
     Returns:
         torch.nn.Module | dict: The warmstarted target model.
     """
@@ -513,20 +514,6 @@ def shrink_and_perturb(
 
     for k, v in target_state_dict.items():
         # generate a potential mask for the base tensor
-        _base_mask = _target_with_base_masked(
-            base[k].shape, v.shape, mask_base
-        ).to(v.device)
-        # get scaling factor for shrinking
-        if isinstance(shrinking_factor, str) and not shrinking_factor == "layer-wise":
-            raise ValueError(
-                f"Invalid str shrinking_factor: {shrinking_factor}. Try a float or \"layer-wise\"."
-            )
-        _shrinking_factor = _get_shrinking_factor(
-            base[k].shape, v.shape, k, active_layer
-        ) if isinstance(shrinking_factor, str) else shrinking_factor
-        # apply shrinking to each tensor
-        v_shrunk = _apply_shrinking(k, v, _shrinking_factor, active_layer, _base_mask)
-
         if mup_init:
             # Use the μP-initialized weights as the perturbation, assuming the `target` is from μP
             perturbation = (
@@ -536,7 +523,27 @@ def shrink_and_perturb(
             )
         else:
             perturbation = torch.normal(0, perturbation_sigma, v.shape).to(v.device)
-        target_state_dict[k] = v_shrunk + (perturbation * _base_mask)
+
+        if k in base:
+            _base_mask = _target_with_base_masked(
+                base[k].shape, v.shape, mask_base
+            ).to(v.device)
+            # get scaling factor for shrinking
+            if isinstance(shrinking_factor, str) and not shrinking_factor == "layer-wise":
+                raise ValueError(
+                    f"Invalid str shrinking_factor: {shrinking_factor}. Try a float or \"layer-wise\"."
+                )
+            _shrinking_factor = _get_shrinking_factor(
+                base[k].shape, v.shape, k, active_layer
+            ) if isinstance(shrinking_factor, str) else shrinking_factor
+            # apply shrinking to each tensor
+            v_shrunk = _apply_shrinking(k, v, _shrinking_factor, active_layer, _base_mask)
+            target_state_dict[k] = v_shrunk + (perturbation * _base_mask)
+        else:
+            # growing along depth
+            target_state_dict[k] = perturbation
+
+
 
     if retain_type:
         if isinstance(target, torch.nn.Module):
