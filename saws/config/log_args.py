@@ -293,6 +293,34 @@ class LoggingArgs:
         """
         raise NotImplementedError("Attention distribution logging is not implemented yet")
 
+    @should_log
+    def effective_rank_per_layer(self, model: torch.nn.Module, step: int) -> None:
+        """
+        Measures how many dimensions the weight matrix actually uses.
+        rank_ratio near 1.0 = healthy. Collapsing toward 0 = rank collapse.
+        """
+        for name, param in model.named_parameters():
+            if param.ndim >= 2:
+                sv = torch.linalg.svdvals(param.data.float())
+                sv = sv[sv > 1e-12]
+                if len(sv) == 0:
+                    erank = 0.0
+                else:
+                    p = sv / sv.sum()
+                    entropy = -(p * p.log()).sum().item()
+                    erank = float(torch.exp(torch.tensor(entropy)).item())
+                max_rank = min(param.shape[0], param.shape[1])
+                self.writer.add_scalar(
+                    tag=f"Effective Rank/{name}",
+                    scalar_value=erank,
+                    global_step=step,
+                )
+                self.writer.add_scalar(
+                    tag=f"Rank Ratio/{name}",
+                    scalar_value=erank / max_rank,
+                    global_step=step,
+                )
+
     def close(self) -> None:
         if self.writer is not None:
             self.writer.close()

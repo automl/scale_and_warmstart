@@ -400,9 +400,8 @@ def train(
                 loss += z_loss
             fabric.backward(loss / accumulation_iters)
             device_running_loss += loss.item() / accumulation_iters
-
+    
         fabric.print(f"Loop Iteration {loop_iters} - Device {fabric.global_rank} - Micro Batch Loss {loss.item()} ")
-
 
         if not is_accumulating:
             if train_args.clip_max_norm is not None or train_args.clip_max_val is not None:
